@@ -50,8 +50,13 @@ export function serverArgs(model, port, options = {}) {
     enableGpu ? "99" : "0",
     // CPU-only must not touch a device at all: every buffer stays on the host.
     ...(enableGpu ? [] : ["--device", "none", "--no-op-offload"]),
+    // Pi clamps its output budget to a share of this window, and a reasoning
+    // model spends much of that share thinking before any reply tool call: at
+    // the 16384 floor the budget ends mid-turn and runs finish with
+    // reply_not_sent. 32768 doubles the share and keeps the agent preamble
+    // inside the window.
     "--ctx-size",
-    "16384",
+    "32768",
     "--poll",
     "1000",
     "--no-warmup",

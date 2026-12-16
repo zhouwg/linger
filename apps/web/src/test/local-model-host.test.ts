@@ -49,7 +49,7 @@ describe("serverArgs", () => {
     expect(args[args.indexOf("--device") + 1]).toBe("none");
     expect(args).toContain("--no-op-offload");
     expect(args[args.indexOf("-ngl") + 1]).toBe("0");
-    expect(args[args.indexOf("--ctx-size") + 1]).toBe("16384");
+    expect(args[args.indexOf("--ctx-size") + 1]).toBe("32768");
     expect(args[args.indexOf("--reasoning-budget") + 1]).toBe("128");
     expect(args[args.indexOf("--alias") + 1]).toBe("model");
     expect(args[args.indexOf("-m") + 1]).toBe("/m/model.gguf");
