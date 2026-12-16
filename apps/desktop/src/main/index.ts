@@ -250,7 +250,10 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     return;
   }
   config.ensureInstallId();
-  await startLocalStack(log);
+  // The stack comes up behind the window: the guide (or product) shows at
+  // once and waits for services the way the browser path does, instead of a
+  // blank window while linger-launcher.sh runs.
+  void startLocalStack(log);
   const defaultDisplayName = os.hostname();
   const daemonDirectory = path.join(userData, "computer");
   const credentials = new CredentialStore(
