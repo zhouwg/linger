@@ -610,6 +610,11 @@ export async function stageComputerTools(
       path.join(root, "extensions", filename),
     );
   }
+  await cp(
+    path.join(computerRoot, "tools/kan-agent"),
+    path.join(root, "extensions/kan-agent"),
+    { recursive: true },
+  );
   await stagePiLauncher(root, target);
   const cua = CUA_ARCHIVES[target];
   if (cua) {

@@ -361,7 +361,7 @@ export function ByokPanel({
           label={t(m.byokUrl)}
         >
           <input
-            aria-describedby={urlInvalid ? urlHintId : undefined}
+            aria-describedby={urlHintId}
             aria-invalid={urlInvalid || undefined}
             autoComplete="off"
             className="ui-field-control ui-field-quiet w-full text-sm"
@@ -381,7 +381,11 @@ export function ByokPanel({
             <p className="mt-1.5 text-xs text-app-danger" id={urlHintId}>
               {t(m.byokUrlInvalid)}
             </p>
-          ) : null}
+          ) : (
+            <p className="mt-1.5 text-xs text-muted-foreground" id={urlHintId}>
+              {t(m.byokUrlHint)}
+            </p>
+          )}
         </ByokRow>
 
         <ByokRow htmlFor={`${ids}-key`} label={t(m.apiKey)}>

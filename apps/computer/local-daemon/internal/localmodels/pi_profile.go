@@ -300,11 +300,44 @@ func SpecSupportsThinkingDisable(spec DirectPiModelSpec) bool {
 	}
 }
 
-func piMaxTokens(contextWindow uint64) uint64 {
-	if contextWindow == 0 {
+const (
+	// minAgentContextWindow is the smallest context window that can hold Pi's
+	// agent tool preamble and still leave a usable output budget. Pi clamps the
+	// output budget to window minus its own prompt estimate, and that estimate
+	// is roughly twice the real preamble size, so a window that only looks
+	// larger than the preamble still collapses the budget to a single token.
+	// Measured with the default four-tool preamble: 8192 emits one token,
+	// 16384 emits a full reply.
+	minAgentContextWindow = 16384
+)
+
+// resolveAgentContextWindow takes a caller-supplied window, falling back to
+// fallback when unspecified. A specified window below minAgentContextWindow is
+// rejected rather than rounded up: the model really is that small, and
+// claiming otherwise would make Pi request output the server cannot hold.
+func resolveAgentContextWindow(specified, fallback uint64) (uint64, error) {
+	if specified == 0 {
+		return fallback, nil
+	}
+	if specified < minAgentContextWindow {
+		return 0, fmt.Errorf(
+			"model context window %d is too small for the agent tool preamble (need at least %d): raise the server context or use a larger-context model",
+			specified, minAgentContextWindow)
+	}
+	return specified, nil
+}
+
+// piMaxTokens derives Pi's automatic output budget from the model's context
+// window. Reasoning models spend much of that budget on thinking before any
+// visible content, so they get half of the window instead of a quarter.
+func piMaxTokens(contextWindow uint64, reasoning bool) uint64 {	if contextWindow == 0 {
 		return unknownCtxPiMaxTokens
 	}
-	tokens := max(contextWindow/4, defaultPiMaxTokens)
+	share := contextWindow / 4
+	if reasoning {
+		share = contextWindow / 2
+	}
+	tokens := max(share, defaultPiMaxTokens)
 	if tokens > maxAutoPiMaxTokens {
 		tokens = maxAutoPiMaxTokens
 	}
@@ -328,8 +361,11 @@ func legacyAutoPiMaxTokens(contextWindow uint64) uint64 {
 	return quarter
 }
 
-func byokPiMaxTokens(contextWindow uint64) uint64 {
+func byokPiMaxTokens(contextWindow uint64, reasoning bool) uint64 {
 	tokens := legacyAutoPiMaxTokens(contextWindow)
+	if reasoning {
+		tokens = piMaxTokens(contextWindow, true)
+	}
 	if contextWindow > 0 {
 		if half := max(contextWindow/2, 1); tokens > half {
 			tokens = half
@@ -345,7 +381,9 @@ func isLegacyOrAutoLocalPiMaxTokens(contextWindow, maxTokens uint64) bool {
 	if maxTokens == legacyMinPiMaxTokens && (contextWindow == 0 || contextWindow <= 32768) {
 		return true
 	}
-	return maxTokens == legacyAutoPiMaxTokens(contextWindow) || maxTokens == piMaxTokens(contextWindow)
+	return maxTokens == legacyAutoPiMaxTokens(contextWindow) ||
+		maxTokens == piMaxTokens(contextWindow, false) ||
+		maxTokens == piMaxTokens(contextWindow, true)
 }
 
 func clampManualPiMaxTokens(contextWindow, manual uint64) uint64 {
@@ -358,18 +396,20 @@ func clampManualPiMaxTokens(contextWindow, manual uint64) uint64 {
 	return manual
 }
 
-func resolveManagedPiMaxTokens(contextWindow uint64, existing *piModelEntry) uint64 {
+func resolveManagedPiMaxTokens(contextWindow uint64, reasoning bool, existing *piModelEntry) uint64 {
 	if existing != nil && existing.MaxTokens > 0 && !isLegacyOrAutoLocalPiMaxTokens(existing.ContextWindow, existing.MaxTokens) {
 		return clampManualPiMaxTokens(contextWindow, existing.MaxTokens)
 	}
-	return piMaxTokens(contextWindow)
+	return piMaxTokens(contextWindow, reasoning)
 }
 
 func resolveByokPiMaxTokens(contextWindow uint64, existing *piModelEntry) uint64 {
-	if existing != nil && existing.MaxTokens > 0 && existing.MaxTokens != byokPiMaxTokens(existing.ContextWindow) {
+	if existing != nil && existing.MaxTokens > 0 &&
+		existing.MaxTokens != byokPiMaxTokens(existing.ContextWindow, false) &&
+		existing.MaxTokens != byokPiMaxTokens(existing.ContextWindow, true) {
 		return clampManualPiMaxTokens(contextWindow, existing.MaxTokens)
 	}
-	return byokPiMaxTokens(contextWindow)
+	return byokPiMaxTokens(contextWindow, true)
 }
 
 func findExistingPiModel(entry piProviderEntry, modelID string) *piModelEntry {
@@ -748,7 +788,7 @@ func upgradeManagedLocalProviderRaw(existingRaw json.RawMessage, typed piProvide
 	models := make([]piModelEntry, len(typed.Models))
 	copy(models, typed.Models)
 	for i := range models {
-		nextMax := resolveManagedPiMaxTokens(models[i].ContextWindow, &models[i])
+		nextMax := resolveManagedPiMaxTokens(models[i].ContextWindow, models[i].Reasoning, &models[i])
 		if nextMax != models[i].MaxTokens {
 			models[i].MaxTokens = nextMax
 			changed = true
@@ -914,14 +954,14 @@ func byokDefaultThinkingLevel(model piModelEntry) string {
 	return "off"
 }
 
-func buildByokProviderEntry(creds ByokCredentials, piBaseURL, piAPI string) piProviderEntry {
+func buildByokProviderEntry(creds ByokCredentials, piBaseURL, piAPI string) (piProviderEntry, error) {
 	key := creds.APIKey
 	if key == "" {
 		key = defaultDirectAPIKey
 	}
-	contextWindow := creds.ContextWindow
-	if contextWindow == 0 {
-		contextWindow = defaultByokContextWindow
+	contextWindow, err := resolveAgentContextWindow(creds.ContextWindow, defaultByokContextWindow)
+	if err != nil {
+		return piProviderEntry{}, err
 	}
 	supported := sanitizeByokEfforts(creds.SupportedEfforts)
 	thinkingControl := ""
@@ -946,11 +986,11 @@ func buildByokProviderEntry(creds ByokCredentials, piBaseURL, piAPI string) piPr
 				ThinkingLevelMap: piThinkingLevelMapForControl(supported, thinkingControl, implicitOff),
 				Input:            []string{"text", "image"},
 				ContextWindow:    contextWindow,
-				MaxTokens:        byokPiMaxTokens(contextWindow),
+				MaxTokens:        byokPiMaxTokens(contextWindow, true),
 				Compat:           piModelCompatForEndpointWithThinking(piAPI, piBaseURL, thinkingControl),
 			},
 		},
-	}
+	}, nil
 }
 
 // WriteByokPiProfile updates the BYOK provider inside the unified managed Pi
@@ -1002,7 +1042,10 @@ func writeByokPiProfile(stateDir string, creds ByokCredentials, piBaseURL, piAPI
 			delete(doc.rawProviders, id)
 		}
 	}
-	byokEntry := buildByokProviderEntry(creds, piBaseURL, piAPI)
+	byokEntry, entryErr := buildByokProviderEntry(creds, piBaseURL, piAPI)
+	if entryErr != nil {
+		return "", "", entryErr
+	}
 	if existingByok, ok := doc.typedProviders[byokPiProviderID]; ok && len(byokEntry.Models) == 1 {
 		existingModel := findExistingPiModel(existingByok, creds.ModelID)
 		byokEntry.Models[0].MaxTokens = resolveByokPiMaxTokens(byokEntry.Models[0].ContextWindow, existingModel)
@@ -1114,7 +1157,10 @@ func syncLocalPiProfileInternal(stateDir string, specs []DirectPiModelSpec, pref
 		providers[byokPiProviderID] = existingByok
 	} else if creds, credErr := LoadByokCredentials(stateDir); credErr == nil && creds != nil {
 		if directBase, directAPI, direct := DirectPiByokTarget(*creds); direct {
-			byokEntry := buildByokProviderEntry(*creds, directBase, directAPI)
+			byokEntry, entryErr := buildByokProviderEntry(*creds, directBase, directAPI)
+			if entryErr != nil {
+				return "", "", entryErr
+			}
 			mergedByok, encErr := mergeProviderEntryIntoRaw(doc.rawProviders[byokPiProviderID], byokEntry)
 			if encErr != nil {
 				return "", "", encErr
@@ -1151,14 +1197,15 @@ func syncLocalPiProfileInternal(stateDir string, specs []DirectPiModelSpec, pref
 		if api == "" {
 			api = "openai-completions"
 		}
-		contextWindow := spec.ContextTokens
-		if contextWindow == 0 {
-			contextWindow = defaultLocalContext
+		contextWindow, ctxErr := resolveAgentContextWindow(spec.ContextTokens, defaultLocalContext)
+		if ctxErr != nil {
+			return "", "", ctxErr
 		}
 		input := []string{"text"}
 		if spec.Vision {
 			input = []string{"text", "image"}
 		}
+		reasoning := len(normalizedLocalEfforts(spec.Efforts)) > 0
 		displayName := strings.TrimSpace(spec.Name)
 		if displayName == "" {
 			displayName = spec.Model
@@ -1184,11 +1231,11 @@ func syncLocalPiProfileInternal(stateDir string, specs []DirectPiModelSpec, pref
 				{
 					ID:               spec.Model,
 					Name:             displayName,
-					Reasoning:        len(normalizedLocalEfforts(spec.Efforts)) > 0,
+					Reasoning:        reasoning,
 					ThinkingLevelMap: piThinkingLevelMapForControl(spec.Efforts, thinkingControl, false),
 					Input:            input,
 					ContextWindow:    contextWindow,
-					MaxTokens:        resolveManagedPiMaxTokens(contextWindow, findExistingPiModel(existingProviders[spec.Provider], spec.Model)),
+					MaxTokens:        resolveManagedPiMaxTokens(contextWindow, reasoning, findExistingPiModel(existingProviders[spec.Provider], spec.Model)),
 					Compat:           piModelCompatForEndpointWithThinking(api, baseURL, thinkingControl),
 				},
 			},
@@ -1366,7 +1413,10 @@ func managedPiMatchesByok(stateDir string, creds ByokCredentials, piBaseURL, piA
 	if !ok {
 		return false
 	}
-	expected := buildByokProviderEntry(creds, piBaseURL, piAPI)
+	expected, entryErr := buildByokProviderEntry(creds, piBaseURL, piAPI)
+	if entryErr != nil {
+		return false
+	}
 	if entry.BaseURL != expected.BaseURL || entry.API != expected.API || entry.APIKey != expected.APIKey {
 		return false
 	}

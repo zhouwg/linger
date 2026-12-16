@@ -91,7 +91,11 @@ func WarmupPiPrefix(ctx context.Context, profile Profile, dir, instructionsFile,
 	if thinking != "" {
 		args = append(args, "--thinking", thinking)
 	}
-	args = append(args, "--extension", profile.ManagedMCPExtension, "--tools", tools)
+	args = append(args, "--extension", profile.ManagedMCPExtension)
+	if profile.ManagedKanAgentExtension != "" {
+		args = append(args, "--extension", profile.ManagedKanAgentExtension)
+	}
+	args = append(args, "--tools", tools)
 
 	procCtx, stop := context.WithCancel(context.Background())
 	defer stop()

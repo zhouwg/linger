@@ -1105,6 +1105,7 @@ func clientAddress(r *http.Request, trusted []netip.Prefix) (peer, client string
 	peerIP, _ := netip.ParseAddr(peer)
 	client = peer
 	isTrusted := func(ip netip.Addr) bool {
+		ip = ip.Unmap()
 		for _, prefix := range trusted {
 			if prefix.Contains(ip) {
 				return true
@@ -1133,6 +1134,16 @@ func clientAddress(r *http.Request, trusted []netip.Prefix) (peer, client string
 		}
 	}
 	return peer, client
+}
+
+// isLoopbackAddress reports whether address is a loopback IP literal, in any
+// IPv4-mapped IPv6 form a socket address may carry.
+func isLoopbackAddress(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	return ip.Unmap().IsLoopback()
 }
 
 func requestOriginFields(r *http.Request, peer, client string) []any {

@@ -26,11 +26,6 @@
 - **The Grok Bot experience on your PC.** Zero token fees for local inference.
 - **A loyal AI sidekick.** It remembers what matters, proactively gets things done, and keeps your data on your device.
 
-## 📣 Latest news
-
-- 🚀 **2026-12:** Added [PolyStrata v0.2.20-poly.10](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.10) with **Qwen4-35B-A3B** (native vision, embedded MTP, true zero-thinking `none` reasoning effort) and **BasinKV** sparse long-context KV offload across Windows/Linux CUDA and Apple Silicon Metal — **82–94 tok/s** at **128K** (`UD-Q3_K_XL`, 8 GB NVIDIA VRAM cap), **131–191 tok/s** up to **256K** on an RTX 4090 D 24 GB (`UD-Q4_K_XL`), and **105 tok/s** at **256K** on Apple M5 Ultra Metal (`UD-Q4_K_XL`). Install it from **Settings › Models** in Linger Desktop `0.2.1`. ⚡
-- 🚀 **2026-11:** Added [PolyStrata v0.2.20-poly.6](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.6) with **Inkling 2 Mini** support — up to **53 tok/s** on an 8 GB laptop GPU, **68 tok/s** on a 12 GB RTX 3060, and **196 tok/s** on an RTX 5090. ⚡
-
 ## Cool features
 
 ### Local models: A Claude-class brain on a 12 GB GPU
@@ -309,20 +304,6 @@ The full documentation lives at **[docs.heylinger.com](https://docs.heylinger.co
   </a>
 </p>
 
-New here? Read the [contribution guide](CONTRIBUTING.md) and pick a [good first issue](https://github.com/simplexai-labs/linger/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
-
-## Community & Contact
-
-Choose the channel that best fits your question:
-
-- [GitHub Issues](https://github.com/simplexai-labs/linger/issues): report reproducible bugs and track engineering work. Read the [contribution guide](CONTRIBUTING.md) before opening one.
-- [Email](mailto:tonyzhang@simplexai.com): write to tonyzhang@simplexai.com for anything that does not fit an issue.
-- [Security policy](SECURITY.md): report a vulnerability privately, never in a public issue.
-
-Star Linger on GitHub to follow along, and choose **Watch → Custom → Releases** to hear about every new release.
-
-<a href="https://github.com/simplexai-labs/linger"><img src="assets/github-star.webp" width="100%" alt="Starring simplexai-labs/linger on GitHub: the camera zooms in on the Star button, which shows 349; a click turns it into Starred 350"></a>
-
 ## Acknowledgements
 
 Linger is built on these open-source projects:
@@ -338,22 +319,224 @@ Linger is built on these open-source projects:
 
 Thank you to the open-source community for libraries this powerful and this simple: they let us focus on the product itself, and we hope our projects will in turn give everyone an easier-to-use knowledge base.
 
-## Feature Request
-
-Have an idea? [Open a feature request](https://github.com/simplexai-labs/linger/issues/new?template=feature_request.yml) and describe the problem it would solve.
-
-## Star History
-
-<a href="https://www.star-history.com/#simplexai-labs/linger&type=date&legend=top-left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=simplexai-labs%2Flinger&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=simplexai-labs%2Flinger&type=date&legend=top-left" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=simplexai-labs%2Flinger&type=date&legend=top-left" />
-  </picture>
-</a>
-
 ## License
 
 This repository is licensed under the [Linger Open Source License](LICENSE),
 based on Apache 2.0 with additional conditions. [NOTICE](NOTICE) lists
 third-party code and the logos and images that this license does not cover.
+
+<hr>
+
+## Linger for Kan-Linux
+
+Linger for Kan-Linux: The native agent subsystem of Kan-Linux, powered by Linger and local AI community.
+
+It autonomously builds, deploys, audits, rolls back and troubleshooting system components, replacing traditional package managers and app stores in traditional Linux distributions.
+
+2026 marks a turning point: local AI is widely accepted, consumer hardware and local inference stacks are mature. Kan-Agent cuts out the centralized binary distribution middleman, pulling source code directly from upstream repositories. Auditing, patching, building and deployment all happen locally, an analogy similar to Dell’s direct‑sale model.
+
+#### Description
+
+A core feature of **Kan-Linux is the absence of traditional package managers (apt, dnf, pacman, ...)**. Linger for Kan-Linux is an agent-first system orchestrator.
+No conventional package manager required. Local inference, reproducible builds, fine-grained permission control, safe rollback.
+
+#### Docs
+
+| Document                              | Link                                                                        |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| Kan-Agent High Level Design (Chinese) | [HIGH_LEVEL_DESIGN.zh-CN.md](docs/HIGH_LEVEL_DESIGN.zh-CN.md)               |
+| Kan-Agent High Level Design (English) | [HIGH_LEVEL_DESIGN.md](docs/HIGH_LEVEL_DESIGN.md)                           |
+| Kan-Agent Tool Schema                 | [TOOL_SCHEMA.json](docs/TOOL_SCHEMA.json)                                   |
+| LINGER_INTEGRATION_0.3.5 (Chinese)    | [LINGER_INTEGRATION_0.3.5.zh-CN.md](docs/LINGER_INTEGRATION_0.3.5.zh-CN.md) |
+| LINGER_INTEGRATION_0.3.5 (English)    | [LINGER_INTEGRATION_0.3.5.md](docs/LINGER_INTEGRATION_0.3.5.md)             |
+
+#### Build from source
+
+@kantv-linux/kan-agent, 在v0.3.6发布后,可以在kan-linux v0.3.6中本地编译,运行,测试,改进.这是Kan-Linux最核心的功能,区别于市面上所有的发行版.
+
+我们已经得到上游许可,可以随意裁减,定制,在镜像中会保持上游品牌与logo.
+
+```
+./scripts/build.sh build  (构建)
+
+./scripts/build.sh run (启动linger-for-kanlinux, 启动后通过浏览器访问http://127.0.0.1:3000)
+
+./scripts/build.sh stop (停止linger-for-kanlinux)
+
+./scripts/build.sh clean    (清理构建产物)
+
+./scripts/build.sh package  (生成发行包)
+```
+
+`./scripts/build.sh package` also stages the bundled llama.cpp tools into the
+release tree's `bin/`, sourced from a local [ggml-hexagon](https://github.com/kan-linux/ggml-hexagon)
+x86-64 engine build (its `out/ggmlvulkan-x86-linux`, `$ORIGIN` RPATH).
+Clone ggml-hexagon next to this repo and run its
+`./scripts/build-run-ggmlvulkan-x86-linux.sh build`, or point
+`KAN_GGMLHEXAGON_PATH` / `KAN_GGMLHEXAGON_BIN` at an existing build. The
+resulting package is self-contained: `bin/llama-server` (the managed
+runtime), `bin/llama-cli`, `bin/llama-completion` and `bin/llama-bench` run
+with no library path and load only the bundled
+`libggml*`/`libllama*`/`libmtmd`/`libvulkan` beside them.
+
+- linger-for-kanlinux
+  https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux, for our [forked linger repo](https://github.com/kantv-linux/linger)
+
+- initial
+  [https://github.com/kan-linux/kan-agent/tree/initial](https://github.com/kan-linux/kan-agent/tree/initial), the initial branch
+
+- kan-agent-v1
+
+  https://github.com/kan-linux/kan-agent/tree/kan-agent-v1, kan-agent-v1(based on [Pi](https://github.com/earendil-works/pi) + llama.cpp), the original kan-agent branch
+
+- kan-agent-v2
+
+  https://github.com/kan-linux/kan-agent/tree/kan-agent-v2, kan-agent-v2(based on [linger](https://github.com/simplexai-labs/linger) + llama.cpp), integrate kan-agent to linger, browser path
+
+- main
+
+  https://github.com/kan-linux/kan-agent/tree/main, track the `main` branch of [upstream linger](https://github.com/simplexai-labs/linger)
+
+- kan-agent
+
+  https://github.com/kan-linux/kan-agent/tree/kan-agent, kan-agent-v1(based on [Pi](https://github.com/earendil-works/pi) + llama.cpp), the default branch, GUI path
+
+#### How to carefully manage branches manually: One Local Repo with Two Remote GitHub Repositories
+
+| remote 名字 | 目标仓库               | 归属          | 定位                                                          | 常规交互                                                                                      |
+| ----------- | ---------------------- | ------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `upstream`  | simplexai-labs公开仓库 | simplexai-lab | 原始上游，唯一的源码源头                                      | 只 `fetch` / 偶尔 `pull`，**不 push**                                                         |
+| `linger`    | Kan-Linux公开仓库      | kan-linux     | 上游镜像跟踪仓，保存干净的上游主线                            | 本地 `main` 同步完成后 `git push linger main`；一般不在这个仓库开发，这个仓库只用来提交上游PR |
+| `kan-agent` | Kan-Linux私有仓库      | kan-linux     | 内部开发仓：`linger-for-kanlinux`、`kan-agent` 私有定制分支放 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库                                                |
+
+###### 核心原则
+
+1. `main` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 `linger`仓库；不存放私有定制补丁、私有功能。
+2. `linger-for-kanlinux`等内部分支：基线可以基于 `main`，所有私有改动放这里，只和 `kan-agent`仓库交互。
+3. `kan-agent`分支为Kan-Agent的原始分支，切换到linger-for-kanlinux后作为备份分支
+4. 数据流单向优先：
+   `upstream` → 本地 `main` → `linger`
+   `main` → `linger-for-kanlinux` → `kan-agent`
+   尽量避免反过来把内部分支合并回 `main`，杜绝私有代码流入公开仓库linger。
+
+###### 几条配套的习惯
+
+- 每次操作分支尤其git push前，先快速确认：`git branch -v` + `git remote -v`；
+- 新增 kan-agent 上的远程分支（像 `kan-agent`）：`git fetch kan-agent` 先拉远程索引，再 checkout；
+- `upstream` 可以配置 refspec 只跟踪它的主线，避免一次性抓取成千上万无关提交；
+- 公开仓库 linger 开启分支保护，防止意外提交。
+
+单本地仓库多 remote 的好处: 一套本地仓库/工作区统一承接上游同步、公开镜像、内部定制三条线，不用来回切多个本地目录/本地仓库。这个架构虽然 remote 多，但是只要角色固定、数据流方向守住，长期维护是稳定可控的。
+
+###### 操作参考
+
+1. 本地仓库配置 (团队成员都需要做)
+
+```
+ git remote add kan-agent git@github.com:kan-linux/kan-agent.git
+
+ git remote add linger git@github.com:kan-linux/linger.git
+
+ git remote add upstream git@github.com:simplexai-labs/linger
+
+```
+
+2. 从本地仓库/工作区初始化本私有仓库(只需要做一次,已经完成)
+
+```
+ git branch -v
+ git remote -v
+ git push kan-agent linger-for-kanlinux
+```
+
+3. 同步kan-linux私有仓库kan-agent的默认分支与本地仓库/工作区的默认分支
+
+```
+ git pull kan-agent linger-for-kanlinux
+```
+
+4. 从本地仓库/工作区 同步 simplexai-labs公开仓库linger的默认分支
+
+```
+git checkout main
+
+git branch -v
+
+git remote -v
+
+git config remote.upstream.fetch "+refs/heads/main:refs/remotes/upstream/main"
+
+git fetch upstream main
+
+git fetch upstream
+
+git merge upstream/main
+
+# for linear history, use
+# git rebase upstream/main
+
+git push kan-agent main (推送到kan-linux私有仓库kan-agent的main分支)
+
+git push linger main (推送到kan-linux公开仓库linger的main分支)
+
+```
+
+5. 拉取kan-linux私有仓库kan-agent的其它分支到本地仓库/工作区
+
+```
+[zhouwg@kan-linux kan-agent]$ git fetch kan-agent
+remote: Enumerating objects: 113483, done.
+remote: Counting objects: 100% (48/48), done.
+remote: Compressing objects: 100% (39/39), done.
+remote: Total 113483 (delta 24), reused 11 (delta 8), pack-reused 113435 (from 4)
+Receiving objects: 100% (113483/113483), 111.64 MiB | 46.00 KiB/s, done.
+Resolving deltas: 100% (80281/80281), done.
+From github.com:kan-linux/kan-agent
+ * [new branch]          contributors -> kan-agent/contributors
+ * [new branch]          initial      -> kan-agent/initial
+ * [new branch]          kan-agent    -> kan-agent/kan-agent
+ * [new tag]             v0.0.4       -> v0.0.4
+ * [new tag]             v0.0.5       -> v0.0.5
+[zhouwg@kan-linux kan-agent]$ git checkout -b kan-agent kan-agent/kan-agent
+branch 'kan-agent' set up to track 'kan-agent/kan-agent'.
+Switched to a new branch 'kan-agent'
+[zhouwg@kan-linux kan-agent]$ git checkout -b initial kan-agent/initial
+branch 'initial' set up to track 'kan-agent/initial'.
+Switched to a new branch 'initial'
+
+```
+
+6. 推送本地仓库/工作区的开发分支到kan-linux私有仓库kan-agent
+
+```
+[zhouwg@kan-linux kan-agent]$ git checkout linger-for-kanlinux
+Switched to branch 'linger-for-kanlinux'
+Your branch is up to date with 'kan-agent/linger-for-kanlinux'.
+[zhouwg@kan-linux kan-agent]$ git checkout -b linger-customize
+Switched to a new branch 'linger-customize'
+[zhouwg@kan-linux kan-agent]$ git push kan-agent linger-customize
+Enumerating objects: 44, done.
+Counting objects: 100% (44/44), done.
+Delta compression using up to 4 threads
+Compressing objects: 100% (34/34), done.
+Writing objects: 100% (34/34), 48.34 KiB | 9.67 MiB/s, done.
+Total 34 (delta 21), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (21/21), completed with 10 local objects.
+remote:
+remote: Create a pull request for 'linger-customize' on GitHub by visiting:
+remote:      https://github.com/kan-linux/kan-agent/pull/new/linger-customize
+remote:
+To github.com:kan-linux/kan-agent.git
+ * [new branch]          linger-customize -> linger-customize
+[zhouwg@kan-linux kan-agent]$
+
+```
+
+#### Acknowledgements
+
+- Thanks to [linger](https://github.com/simplexai-labs/linger)
+- Thanks to the entire local AI community
+
+#### Trademarks
+
+This project may include trademarks or logos belonging to third parties. Use of any third-party trademarks is governed by their respective policies.

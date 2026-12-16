@@ -78,6 +78,7 @@ import {
   isFeaturedSpotlightDismissed,
 } from "./featured-model-spotlight";
 import { AdvancedDialog } from "./local-model-details";
+import { LocalModelDownloadPrompt } from "./local-model-download-prompt";
 import { LocalModelsKitUpdateBanner } from "./local-models-kit-update";
 import { ModelRow } from "./local-model-row";
 import { useAutoDownloadSource } from "./use-auto-download-source";
@@ -513,11 +514,22 @@ function ComputerModels({
     tenantId,
   ]);
   const status = source.data?.status;
+  const blocker = view?.available ? hostBlocker(view) : null;
   const [tab, setTab] = useState<ModelsPageTab | null>(null);
   // A Computer on a subscription opens on Local model, which offers the way
-  // off it; the Subscription tab is not offered.
+  // off it; the Subscription tab is not offered. When this Computer cannot run
+  // managed local models (no supported GPU, or its local model tools are not
+  // set up), open on BYOK instead so pointing Agents at an existing server is
+  // the first thing shown.
+  const localModelsUnavailable = view
+    ? !view.available || blocker !== null
+    : false;
   const shownTab: ModelsPageTab =
-    tab ?? (status?.mode === "byok" ? "byok" : "local");
+    tab ??
+    (status?.mode === "byok" ||
+    (status?.mode !== "local" && localModelsUnavailable)
+      ? "byok"
+      : "local");
   const piPrewarmedRef = useRef(false);
   const triggerPiPrewarm = useCallback(
     (reason: "byok" | "local") => {
@@ -657,7 +669,6 @@ function ComputerModels({
     source.isPending,
     triggerRefresh,
   ]);
-  const blocker = view?.available ? hostBlocker(view) : null;
   const queryErrorCode =
     query.error instanceof TeamHubError ? query.error.code : undefined;
   const showComputerPicker =
@@ -872,6 +883,10 @@ function ComputerModels({
             </>
           ) : view ? (
             <>
+              <LocalModelDownloadPrompt
+                disabled={offline}
+                switcher={switcher}
+              />
               <LocalModelsKitUpdateBanner
                 computerId={computerId}
                 offline={offline}
@@ -1705,7 +1720,7 @@ function Library({
         >
           {unavailable.body}
         </EmptyState>
-      ) : (
+      ) : view.available ? (
         <>
           {failure ? (
             <div className="mt-6">
@@ -2027,7 +2042,7 @@ function Library({
             </section>
           )}
         </>
-      )}
+      ) : null}
 
       {dialog?.kind === "advanced" ? (
         <AdvancedDialog

@@ -441,6 +441,7 @@ func run(args []string) (resultErr error) {
 	var toolManager *localtools.Manager
 	var toolBinder daemon.LocalToolBinder
 	var piExtension string
+	var kanAgentExtension string
 	var browserConnections daemon.BrowserConnections
 	owners := make([]daemon.ComputerOwner, 0, len(computer.Owners))
 	for _, owner := range computer.Owners {
@@ -472,6 +473,7 @@ func run(args []string) (resultErr error) {
 		if computer.UIFeatures.GuideV2 {
 			resolver.CodexDirectGuide = localtools.CodexUIExecDirectGuide
 		}
+		kanAgentExtension = toolInstallation.KanAgentExtension
 		if runtime.GOOS == "darwin" {
 			resolver.ToolGuide = localtools.MacToolGuide
 		} else if runtime.GOOS == "linux" {
@@ -520,12 +522,13 @@ func run(args []string) (resultErr error) {
 		PiInstallation: func() (lingercontext.ProviderInstallation, bool) {
 			return prefixWarmupPiInstallation(providerCatalog, localModelsStateDir)
 		},
-		ManagedMCPExtension:  piExtension,
-		ServiceCommand:       serviceCommand,
-		ToolGuide:            resolver.ToolGuide,
-		HostEnvironmentGuide: resolver.HostEnvironmentGuide,
-		TeamHubCLI:           teamhubBin != "",
-		WindowsGitBashPath:   resolvedGitBashPath,
+		ManagedMCPExtension:      piExtension,
+		ManagedKanAgentExtension: kanAgentExtension,
+		ServiceCommand:           serviceCommand,
+		ToolGuide:                resolver.ToolGuide,
+		HostEnvironmentGuide:     resolver.HostEnvironmentGuide,
+		TeamHubCLI:               teamhubBin != "",
+		WindowsGitBashPath:       resolvedGitBashPath,
 		WindowsGitBashReport: func() *bool {
 			if localDaemon == nil {
 				return nil
@@ -667,6 +670,7 @@ func run(args []string) (resultErr error) {
 			TempBase: operationTempBase, RuntimeHomeRoot: filepath.Join(computer.StateDirectory, "runtime-homes"),
 			CodexModelSessionHome: codexModelSessions.Home(),
 			PiMCPExtension:        piExtension,
+			PiKanAgentExtension:   kanAgentExtension,
 			WindowsGitBashPath:    resolvedGitBashPath,
 			WindowsGitBashEnabled: windowsGitBashEnabled,
 			ManagedPiRoots:        managedPiRoots.Roots,

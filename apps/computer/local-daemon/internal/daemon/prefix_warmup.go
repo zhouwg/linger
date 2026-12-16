@@ -56,6 +56,7 @@ type PrefixWarmupRunner struct {
 	ContentURL           func() string
 	PiInstallation       func() (lingercontext.ProviderInstallation, bool)
 	ManagedMCPExtension  string
+	ManagedKanAgentExtension string
 	ServiceCommand       []string
 	ToolGuide            string
 	HostEnvironmentGuide string
@@ -198,11 +199,12 @@ func (r *PrefixWarmupRunner) Warmup(ctx context.Context, target localmodels.Pref
 	}
 
 	profile := native.Profile{
-		Program:             install.ExecutablePath,
-		Env:                 install.Environment,
-		Logger:              slog.Default(),
-		ManagedMCPExtension: r.ManagedMCPExtension,
-		WindowsGitBashPath:  activeGitBashPath,
+		Program:                  install.ExecutablePath,
+		Env:                      install.Environment,
+		Logger:                   slog.Default(),
+		ManagedMCPExtension:      r.ManagedMCPExtension,
+		ManagedKanAgentExtension: r.ManagedKanAgentExtension,
+		WindowsGitBashPath:       activeGitBashPath,
 	}
 	run := r.RunWarmup
 	if run == nil {
