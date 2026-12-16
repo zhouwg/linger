@@ -79,6 +79,7 @@ import {
   type SourceDependencies,
 } from "./local-server.js";
 import {
+  stackScriptsDirectory,
   startLocalStack,
   stopLocalStack,
   treeModeServerUrl,
@@ -383,9 +384,14 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     background: background || needsSetup,
     localServerResumable: (url) => localServer.isStarting(url),
     hideOnClose: () =>
-      process.platform !== "linux" || setup.visible()
-        ? true
-        : tray.checkAvailable(),
+      // A release-tree launch owns the stack's lifecycle: closing the window
+      // quits so linger-stop.sh runs (the appliance's stop semantics), where
+      // hiding to a tray would leave every service running.
+      stackScriptsDirectory()
+        ? false
+        : process.platform !== "linux" || setup.visible()
+          ? true
+          : tray.checkAvailable(),
     requestQuit: () => quit(),
     ...(process.platform === "darwin"
       ? {
