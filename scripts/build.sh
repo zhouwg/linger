@@ -445,6 +445,11 @@ STATE_DIR="${LINGER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/linger}"
 mkdir -p "${STATE_DIR}"
 # The web host and local-model-host.mjs keep the llama-server state here too.
 export LINGER_STATE_DIR="${STATE_DIR}"
+# TeamHub stores run context files and Skill objects as artifacts. Its default
+# is relative to the release tree, which a package rebuild wipes while the
+# database outlives it; keep them in the persistent data home unless a config
+# names another root.
+export TEAMHUB_ARTIFACT_STORAGE_ROOT="${TEAMHUB_ARTIFACT_STORAGE_ROOT:-$HOME/.local/share/linger/teamhub-artifacts}"
 PID_FILE="${STATE_DIR}/stack.pids"
 PIDS=()
 cleanup() {

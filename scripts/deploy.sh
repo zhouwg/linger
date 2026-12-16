@@ -43,6 +43,11 @@ else
         printf 'WEB_PUBLIC_ORIGIN=%s\n' "${web_origin}"
         printf 'AGENT_RUNNER_PUBLIC_GATEWAY_URL=ws://127.0.0.1:4319/v1/runner-gateway\n'
         printf 'TEAMHUB_TRUSTED_PROXIES=127.0.0.1/32,::1/128\n'
+        # Artifacts belong outside the release tree: a package rebuild wipes
+        # the tree while the database outlives it, and every run's context
+        # file is stored as an artifact. $HOME expands when the launcher
+        # sources this file.
+        printf 'TEAMHUB_ARTIFACT_STORAGE_ROOT=$HOME/.local/share/linger/teamhub-artifacts\n'
         printf 'TEAMHUB_SECRET_ENCRYPTION_KEY=%s\n' \
             "$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
         printf 'LINGER_SECRET_SEED=%s\n' \
