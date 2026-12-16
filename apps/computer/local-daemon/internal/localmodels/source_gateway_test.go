@@ -164,7 +164,7 @@ func TestAutomaticByokWindowRecoversBeforePeriodicRefresh(t *testing.T) {
 			if lists == 1 {
 				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
 			}
-			body = `{"data":[{"id":"other/demo","max_model_len":65536},{"id":"demo","max_model_len":8192}]}`
+			body = `{"data":[{"id":"other/demo","max_model_len":65536},{"id":"demo","max_model_len":16384}]}`
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
@@ -185,7 +185,7 @@ func TestAutomaticByokWindowRecoversBeforePeriodicRefresh(t *testing.T) {
 		Discover: func(context.Context, provider.DiscoveryOptions) (provider.DiscoveryResult, error) {
 			cancel()
 			model := readRawPiModelJSON(t, ManagedPiDir(dir), byokPiProviderID)
-			if model["contextWindow"] != float64(8192) {
+			if model["contextWindow"] != float64(16384) {
 				t.Errorf("profile window = %v", model["contextWindow"])
 			}
 			return provider.DiscoveryResult{}, nil
@@ -196,7 +196,7 @@ func TestAutomaticByokWindowRecoversBeforePeriodicRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := LoadByokCredentials(dir)
-	if err != nil || saved == nil || saved.ContextWindow != 8192 || saved.ExplicitContextWindow || lists != 2 {
+	if err != nil || saved == nil || saved.ContextWindow != 16384 || saved.ExplicitContextWindow || lists != 2 {
 		t.Fatalf("automatic window did not recover, lookups = %d, error %v", lists, err)
 	}
 }
