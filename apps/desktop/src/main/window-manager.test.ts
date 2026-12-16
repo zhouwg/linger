@@ -810,8 +810,8 @@ describe("WindowManagerModule", () => {
 
   it("serves the shell pages in the shell's language and redraws the title bar on a change", async () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    // Only Windows and Linux draw the title bar.
-    Object.defineProperty(process, "platform", { value: "linux" });
+    // Only Windows draws the title bar.
+    Object.defineProperty(process, "platform", { value: "win32" });
     try {
       const { host, language } = setup({ serverUrl: "http://localhost:3000" });
       await host.start();
@@ -1164,7 +1164,7 @@ describe("WindowManagerModule", () => {
 
   it("gives the title bar only the window state and window commands", async () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    Object.defineProperty(process, "platform", { value: "linux" });
+    Object.defineProperty(process, "platform", { value: "win32" });
     try {
       const { host } = setup({ serverUrl: "http://localhost:3000" });
       await host.start();
@@ -1178,7 +1178,7 @@ describe("WindowManagerModule", () => {
         .mock.calls.filter(([channel]) => channel === SHELL_IPC.state)
         .at(-1)![1];
       expect(await getState(sender as never)).toEqual({
-        platform: "linux",
+        platform: "win32",
         maximized: false,
         focused: true,
       });
@@ -1200,7 +1200,7 @@ describe("WindowManagerModule", () => {
 
   it("hands keyboard focus to the page when the title bar gets focus", async () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    Object.defineProperty(process, "platform", { value: "linux" });
+    Object.defineProperty(process, "platform", { value: "win32" });
     try {
       const { host } = setup({ serverUrl: "http://localhost:3000" });
       await host.start();
@@ -1230,11 +1230,13 @@ describe("WindowManagerModule", () => {
         state.views.length = 0;
         const { host } = setup({ serverUrl: "http://localhost:3000" });
         await host.start();
-        const titlebar = titlebarView()!.webContents;
+        const titlebar = titlebarView()?.webContents;
+        // Linux keeps the compositor's window controls and draws no strip.
+        expect(titlebar === undefined).toBe(value === "linux");
+        if (titlebar) titlebar.focused = false;
         const content = contentView().webContents;
         const preview = new state.MockWebContentsView();
         preview.webContents.focused = true;
-        titlebar.focused = false;
         content.focused = false;
 
         const before = vi.mocked(content.focus).mock.calls.length;
@@ -1259,20 +1261,16 @@ describe("WindowManagerModule", () => {
       const { host } = setup({ serverUrl: "http://localhost:3000" });
       await host.start();
       const win = state.windows.at(-1)!;
-      const titlebar = titlebarView()!;
       const content = contentView();
 
-      expect(titlebar.setBounds).toHaveBeenLastCalledWith({
+      // Linux keeps the compositor's decorations: no drawn strip, and the
+      // page fills the window.
+      expect(titlebarView()).toBeUndefined();
+      expect(content.setBounds).toHaveBeenLastCalledWith({
         x: 0,
         y: 0,
         width: 1280,
-        height: 40,
-      });
-      expect(content.setBounds).toHaveBeenLastCalledWith({
-        x: 0,
-        y: 40,
-        width: 1280,
-        height: 780,
+        height: 820,
       });
 
       // GNOME X11 maximize: bounds transiently include _GTK_FRAME_EXTENTS
@@ -1281,17 +1279,11 @@ describe("WindowManagerModule", () => {
       win.bounds = { x: -16, y: 22, width: 1632, height: 1010 };
       win.emit("resize");
       win.emit("maximize");
-      expect(titlebar.setBounds).toHaveBeenLastCalledWith({
+      expect(content.setBounds).toHaveBeenLastCalledWith({
         x: 0,
         y: 0,
         width: 1600,
-        height: 40,
-      });
-      expect(content.setBounds).toHaveBeenLastCalledWith({
-        x: 0,
-        y: 40,
-        width: 1600,
-        height: 928,
+        height: 968,
       });
 
       // GNOME X11 unmaximize: resize & unmaximize fire while bounds still report
@@ -1304,17 +1296,11 @@ describe("WindowManagerModule", () => {
       win.bounds = { x: 160, y: 90, width: 1280, height: 820 };
       vi.advanceTimersByTime(60);
 
-      expect(titlebar.setBounds).toHaveBeenLastCalledWith({
+      expect(content.setBounds).toHaveBeenLastCalledWith({
         x: 0,
         y: 0,
         width: 1280,
-        height: 40,
-      });
-      expect(content.setBounds).toHaveBeenLastCalledWith({
-        x: 0,
-        y: 40,
-        width: 1280,
-        height: 780,
+        height: 820,
       });
 
       // Fullscreen is not clamped to workArea (covers the desktop panel).
@@ -1324,9 +1310,9 @@ describe("WindowManagerModule", () => {
       win.emit("enter-full-screen");
       expect(content.setBounds).toHaveBeenLastCalledWith({
         x: 0,
-        y: 40,
+        y: 0,
         width: 1600,
-        height: 960,
+        height: 1000,
       });
 
       await host.stop("quit");
@@ -1338,7 +1324,7 @@ describe("WindowManagerModule", () => {
 
   it("relayouts immediately on contentView bounds-changed and clears timers on close", async () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-    Object.defineProperty(process, "platform", { value: "linux" });
+    Object.defineProperty(process, "platform", { value: "win32" });
     vi.useFakeTimers();
     try {
       const { host } = setup({ serverUrl: "http://localhost:3000" });

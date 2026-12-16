@@ -831,7 +831,8 @@ Gateway and runs Agents. The daemon exits with the app.
   start failure page use native dialogs (`diagnostics-dialogs.ts`).
 - `src/main/window-manager.ts`: one `BaseWindow` with two views, the title bar
   (`app://shell/titlebar`) and the SPA. macOS keeps native traffic lights,
-  Windows uses `titleBarOverlay`, Linux draws its own controls. The title bar
+  Windows uses `titleBarOverlay`, and Linux keeps the compositor's window
+  decorations (no title bar strip). The title bar
   shows only the name Linger: no navigation buttons and no server address.
   Closing hides
   the window to the tray when a tray host can reopen it; on Linux,

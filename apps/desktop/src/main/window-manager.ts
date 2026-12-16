@@ -230,7 +230,8 @@ const chrome = (platform: NodeJS.Platform): BaseWindowConstructorOptions => {
         height: TITLEBAR_HEIGHT - 1,
       },
     };
-  return { frame: false };
+  // A framed window keeps the compositor's window decorations.
+  return {};
 };
 
 // The offline page's code for an address it shows its own message for.
@@ -242,10 +243,12 @@ const html = (body: string): Response =>
   });
 
 // macOS keeps the native traffic lights over a full-height SPA, which leaves
-// room for them (see the preload); elsewhere a desktop-owned title bar sits on
-// top of the SPA.
+// room for them (see the preload); Windows draws a desktop-owned title bar on
+// top of the SPA. Linux keeps the compositor's decorations for the window
+// controls: a drawn strip on top duplicates minimize/maximize/close on setups
+// that decorate every window.
 const drawsTitlebar = (platform: NodeJS.Platform): boolean =>
-  platform !== "darwin";
+  platform === "win32";
 
 // Strip query and hash so tokens or room fragments never reach logs.
 const sanitizeTargetUrl = (rawUrl: string): string => {
@@ -616,9 +619,9 @@ export class WindowManagerModule implements Module {
         viewBounds && viewBounds.height > 0
           ? viewBounds.height
           : contentBounds.height;
-      // On Linux X11 with frameless CSD windows, GNOME can briefly include
-      // _GTK_FRAME_EXTENTS in window/content bounds while maximizing before
-      // clearing the extents; cap maximized layout to the display's workArea.
+      // Linux X11 window managers can briefly include frame extents in
+      // window/content bounds while maximizing before clearing them; cap
+      // maximized layout to the display's workArea.
       if (
         process.platform === "linux" &&
         window.isMaximized() &&

@@ -3,7 +3,8 @@
 
 export type ShellPlatform = "darwin" | "win32" | "linux";
 
-// The title bar shows only the app name and, on Linux, the window controls.
+// The title bar shows only the app name; Windows draws its window controls as
+// a `titleBarOverlay`.
 export interface TitlebarState {
   readonly platform: ShellPlatform;
   readonly maximized: boolean;
