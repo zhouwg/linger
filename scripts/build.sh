@@ -1005,6 +1005,16 @@ package_release() {
     [ -f "${computer_release}/release.json" ] \
         || die "no Computer release in ${computer_release}; run scripts/build.sh build first"
 
+    # deploy.sh's config is deployment state (written at image-bake time, like
+    # setup_linger), not build output: keep it across the tree rebuild so a
+    # repackaged tree still runs without another deploy. The tarball stays
+    # pristine — the restore happens after it is written.
+    local deploy_env_saved=""
+    if [ -f "${pkg_tree}/config/linger.env" ]; then
+        deploy_env_saved="$(mktemp)"
+        cp "${pkg_tree}/config/linger.env" "${deploy_env_saved}"
+    fi
+
     log "package: assembling ${pkg_tree}"
     rm -rf "${pkg_parent}"
     mkdir -p "${pkg_tree}/bin" "${pkg_tree}/web" "${pkg_tree}/config" "${pkg_tree}/llm"
@@ -1114,6 +1124,12 @@ EOF
     local tarball="${OUT_DIR}/${pkg_name}.tar.gz"
     log "package: tarball ${tarball}"
     tar -czf "${tarball}" -C "${pkg_parent}" "${pkg_name}"
+
+    if [ -n "${deploy_env_saved}" ]; then
+        cp "${deploy_env_saved}" "${pkg_tree}/config/linger.env"
+        rm -f "${deploy_env_saved}"
+        log "package: kept the deployed config/linger.env in ${pkg_tree}"
+    fi
 
     log "package: done"
     du -sh "${pkg_tree}" "${pkg_tree}"/* "${tarball}"
