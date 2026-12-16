@@ -375,8 +375,11 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     resolveProxy: (url) => session.defaultSession.resolveProxy(url),
     loginShellEnv: loginShell,
   });
-  // Until this computer is connected, the setup window comes first.
-  const needsSetup = !config.get().computerId;
+  // Until this computer is connected, the setup window comes first. A
+  // release-tree launch (image-baked, no install) skips it entirely: the web
+  // guide is its onboarding, and the stack's connect step enrolls this
+  // computer — the wizard and the product would only race each other.
+  const needsSetup = !config.get().computerId && !stackScriptsDirectory();
   const tray = new TrayModule({ quit: () => void quit() });
   const windows = new WindowManagerModule({
     preload: path.join(here, "../preload/index.cjs"),
@@ -442,7 +445,8 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     preload: path.join(here, "../preload/setup.cjs"),
     version: VERSION,
     defaultDisplayName,
-    show: () => !background && !config.get().computerId,
+    show: () =>
+      !background && !config.get().computerId && !stackScriptsDirectory(),
     loginItem: {
       get: () => app.getLoginItemSettings().openAtLogin,
       set: (on) =>

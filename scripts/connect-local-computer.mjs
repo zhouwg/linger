@@ -8,7 +8,13 @@
 // LINGER_STATE_DIR/local-owner.json, never printing its password.
 import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, hostname } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -301,6 +307,39 @@ function daemonRunning(cli) {
   return daemonState(cli)?.state === "running";
 }
 
+// The desktop's own enrollment would mint a second record for this machine,
+// and its setup wizard shows while config.json has no computerId. Adopt the
+// daemon's record as the desktop's own: one workspace computer, no wizard.
+// The desktop reads config.json at startup, so the write lands on its next
+// launch at the latest.
+function adoptDesktopComputer(computerId, tenant) {
+  const directory =
+    process.env.LINGER_DESKTOP_USER_DATA ||
+    path.join(homedir(), ".config", "Linger");
+  const file = path.join(directory, "config.json");
+  try {
+    const config = existsSync(file)
+      ? JSON.parse(readFileSync(file, "utf8"))
+      : {};
+    const enrolled = config.savedEnrollments?.[webOrigin];
+    if (config.computerId === computerId && enrolled?.tenantId === tenant) {
+      return;
+    }
+    config.computerId = computerId;
+    config.savedEnrollments = {
+      ...(config.savedEnrollments ?? {}),
+      [webOrigin]: { ...enrolled, computerId, tenantId: tenant },
+    };
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+    log(`adopted Computer ${computerId} as the desktop's own record`);
+  } catch (error) {
+    log(
+      `could not update ${file} (${error instanceof Error ? error.message : error})`,
+    );
+  }
+}
+
 // One machine keeps one Local Computer record. Every enrollment mints a new
 // record, so a re-pair after a state cleanup, or the desktop's own enrollment
 // beside the daemon's, piles up duplicates of this machine in the workspace.
@@ -334,6 +373,9 @@ async function dedupeLocalComputers(cli) {
         `/v0/tenants/${encodeURIComponent(tenant)}/local-computers/${encodeURIComponent(id)}`,
         { cookie, action: "Remove a duplicate Local Computer" },
       );
+    }
+    if (keep) {
+      adoptDesktopComputer(keep, tenant);
     }
   } finally {
     await fetch(`${teamhub}/v0/auth/logout`, {
