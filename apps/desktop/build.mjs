@@ -114,6 +114,11 @@ await buildInstallerBundle({
   daemonTargets,
   bundledSource,
   sourceArchive,
+  // A build without a source package offers no local install, so the bundled
+  // native archives (PostgreSQL, voice tools) would ship unused; only release
+  // builds, which set LINGER_SOURCE_ARCHIVE_FILE or LINGER_SOURCE_ARCHIVE_URL,
+  // keep the strict check.
+  allowMissingNativeArchives: !bundledSource && !sourceArchive,
 });
 
 // TeamHub compiled from the source package for targets that should not
