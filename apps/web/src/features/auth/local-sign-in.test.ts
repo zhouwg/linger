@@ -108,6 +108,19 @@ describe("trySilentLocalSignIn", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("falls back to the loopback grant when the desktop has no account file", async () => {
+    const account: DesktopLocalAccount = {
+      available: vi.fn(async () => false),
+      signIn: vi.fn(async () => ({ ok: true as const })),
+    };
+    setDesktopLocalAccount(account);
+    const { client, post } = fakeClient("ok");
+
+    expect(await trySilentLocalSignIn(client)).toBe(true);
+    expect(account.signIn).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith("/v0/local/loopback-session");
+  });
+
   it("uses the loopback grant in a plain browser", async () => {
     const { client, post } = fakeClient("ok");
     expect(await trySilentLocalSignIn(client)).toBe(true);

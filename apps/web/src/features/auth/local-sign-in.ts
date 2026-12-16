@@ -2,6 +2,7 @@ import type { TeamHubClient } from "@/features/teamhub/teamhub-client";
 
 import {
   desktopLocalAccount,
+  isDesktopLocalAccountSignedOut,
   trySilentDesktopLocalSignIn,
 } from "./desktop-local-account";
 
@@ -43,18 +44,26 @@ export function trySilentLoopbackSignIn(
 
 /**
  * The silent sign-in for the machine's owner. A desktop window signs in with the
- * account file its installer wrote and honors that sign-in's sign-out marker;
- * a plain browser has no such file, so this computer's loopback grants the
- * Session instead. The desktop path does not fall back to the loopback one, so
- * signing out of the desktop app stays signed out.
+ * account file its installer wrote; a plain browser — or a desktop whose
+ * installer wrote none, like the image-baked tree — gets the Session from
+ * this computer's loopback grant instead. A signed-out desktop stays signed
+ * out: it never falls back to the loopback grant.
  */
 export async function trySilentLocalSignIn(
   client: TeamHubClient,
 ): Promise<boolean> {
-  if (desktopLocalAccount()) {
-    return trySilentDesktopLocalSignIn();
+  const account = desktopLocalAccount();
+  if (!account) {
+    return trySilentLoopbackSignIn(client);
   }
-  return trySilentLoopbackSignIn(client);
+  if (isDesktopLocalAccountSignedOut()) {
+    return false;
+  }
+  const available = await account.available().catch(() => false);
+  if (!available) {
+    return trySilentLoopbackSignIn(client);
+  }
+  return trySilentDesktopLocalSignIn();
 }
 
 export function resetLocalSignInStateForTest(): void {
