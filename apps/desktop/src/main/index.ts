@@ -78,6 +78,11 @@ import {
   type SourceArchive,
   type SourceDependencies,
 } from "./local-server.js";
+import {
+  startLocalStack,
+  stopLocalStack,
+  treeModeServerUrl,
+} from "./local-stack.js";
 import { defaultBridgeStateDirectory } from "./legacy-bridge.js";
 import {
   migrateLegacyComputer,
@@ -230,7 +235,8 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     });
   }
   const background = process.argv.includes("--background");
-  const envServer = parseServerUrl(process.env.LINGER_SERVER_URL ?? "");
+  const envServer =
+    parseServerUrl(process.env.LINGER_SERVER_URL ?? "") ?? treeModeServerUrl();
   // A config.json that exists but cannot be read stops the start here,
   // before any module could take this computer for a new one.
   const config = await openConfig(
@@ -244,6 +250,7 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     return;
   }
   config.ensureInstallId();
+  await startLocalStack(log);
   const defaultDisplayName = os.hostname();
   const daemonDirectory = path.join(userData, "computer");
   const credentials = new CredentialStore(
@@ -1111,6 +1118,7 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
           await localServer.stopLocalServicesOnQuit(
             requestedAt !== undefined ? { requestedAt } : undefined,
           );
+          await stopLocalStack(log);
         }
       })
       .finally(async () => {
