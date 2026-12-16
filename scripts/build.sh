@@ -566,55 +566,229 @@ LAUNCHER
 # The desktop/dock icon runs this by absolute path: start the stack if it is
 # not up (the tree's linger launcher owns the conditional llama-server), then
 # open the browser. Repeated runs only reopen the browser.
-write_browser_launcher() {
+# The Desktop GUI's start half: linger-launcher.sh. The GUI runs it before it
+# loads the product (and the desktop/dock icon may run it directly). Whatever
+# the previous run left behind is stopped first, the local database comes back
+# up, and the stack starts fresh detached; the script exits once /healthz
+# answers. The GUI's close runs linger-stop.sh to walk away.
+write_gui_launcher() {
     local target="$1"
-    log "package: writing browser launcher"
-    cat > "${target}" <<'BROWSER_LAUNCHER'
+    log "package: writing GUI launcher"
+    cat > "${target}" <<'GUI_LAUNCHER'
 #!/usr/bin/env bash
-# Open the Linger stack in the browser, starting it first if needed.
-# Built by scripts/build.sh package; the desktop/dock icon runs this by
-# absolute path (e.g. /opt/linger/linger-browser-launcher.sh).
+# Bring up the Linger stack for the Desktop GUI. Whatever the previous run
+# left behind is stopped first, the local database comes back up, and the
+# stack starts fresh — closing the GUI runs linger-stop.sh to walk away.
+# Built by scripts/build.sh package; the GUI's startup runs this, and the
+# desktop/dock icon may run it by absolute path (e.g. /opt/linger/linger-launcher.sh).
 set -euo pipefail
 
 TREE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${LINGER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/linger}"
 PID_FILE="${STATE_DIR}/stack.pids"
 PORT="${PORT:-3000}"
-URL="http://localhost:${PORT}/"
 
-stack_running() {
-    [ -f "${PID_FILE}" ] || return 1
-    local name pid
-    while read -r name pid; do
-        [ -n "${pid:-}" ] && kill -0 "${pid}" 2>/dev/null && return 0
-    done < "${PID_FILE}"
-    return 1
+log() { printf '[linger-launcher] %s\n' "$*"; }
+
+# What scripts/cleanup-devenv.sh stops before removing state, without the
+# removal: the stack processes it recorded, this machine's Local Computer
+# daemons, and the local PostgreSQL cluster. A process whose files are gone
+# keeps its port and answers with whatever it had, which the next start
+# cannot tell from a healthy one.
+stop_previous() {
+    if [ -f "${PID_FILE}" ]; then
+        log "stopping the Linger stack"
+        while read -r name pid; do
+            [ -n "${pid:-}" ] && kill "${pid}" 2>/dev/null || true
+        done < "${PID_FILE}"
+        sleep 1
+    fi
+    for cli in "${HOME}/.local/bin/linger-computer-"*; do
+        if [ -x "${cli}" ]; then
+            log "stopping $(basename "${cli}")"
+            "${cli}" daemon stop >/dev/null 2>&1 || true
+        fi
+    done
+    if [ -d "${HOME}/.local/pgsql/data" ] && command -v pg_ctl >/dev/null 2>&1; then
+        log "stopping PostgreSQL"
+        pg_ctl -D "${HOME}/.local/pgsql/data" stop -m immediate >/dev/null 2>&1 || true
+    fi
 }
 
-log() { printf '[linger-browser-launcher] %s\n' "$*"; }
-
-if stack_running; then
-    log "stack already up; opening ${URL}"
-else
-    mkdir -p "${STATE_DIR}"
-    log "starting the stack (state in ${STATE_DIR})"
-    setsid nohup "${TREE_DIR}/linger" >> "${STATE_DIR}/browser-launcher.log" 2>&1 < /dev/null &
-    up=0
-    for _ in $(seq 1 120); do
-        if curl -sf "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
-            up=1
-            break
+# The start half of deploy.sh's ensure_database: the stack connects the
+# database but never starts it, and stop_previous just stopped it.
+ensure_database() {
+    if [ -d "${HOME}/.local/pgsql/data" ] && command -v pg_ctl >/dev/null 2>&1; then
+        if ! pg_ctl -D "${HOME}/.local/pgsql/data" status >/dev/null 2>&1; then
+            log "starting PostgreSQL"
+            pg_ctl -D "${HOME}/.local/pgsql/data" -l "${HOME}/.local/pgsql/server.log" start
         fi
-        sleep 0.5
-    done
-    if [ "${up}" != "1" ]; then
-        log "stack did not answer /healthz; why is in ${STATE_DIR}/browser-launcher.log. Opening ${URL} anyway"
     fi
-fi
+}
 
-xdg-open "${URL}" || log "could not open a browser; visit ${URL} yourself"
-BROWSER_LAUNCHER
+# Three passes so nothing of the previous run survives one.
+stop_previous
+stop_previous
+stop_previous
+ensure_database
+
+mkdir -p "${STATE_DIR}"
+log "starting the stack (state in ${STATE_DIR})"
+setsid nohup "${TREE_DIR}/linger-stack.sh" >> "${STATE_DIR}/linger-stack.log" 2>&1 < /dev/null &
+up=0
+for _ in $(seq 1 240); do
+    if curl -sf "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
+        up=1
+        break
+    fi
+    sleep 0.5
+done
+if [ "${up}" != "1" ]; then
+    log "stack did not answer /healthz; why is in ${STATE_DIR}/linger-stack.log" >&2
+    exit 1
+fi
+log "stack up on http://localhost:${PORT}"
+GUI_LAUNCHER
     chmod +x "${target}"
+}
+
+# The Desktop GUI's close half: linger-stop.sh. The GUI runs it before it
+# exits. Recorded stack processes, llama-server, this machine's Local Computer
+# daemons, and the local PostgreSQL cluster go down, and nothing starts.
+# Idempotent: running it when nothing is up is a no-op.
+write_gui_stop() {
+    local target="$1"
+    log "package: writing GUI stop"
+    cat > "${target}" <<'GUI_STOP'
+#!/usr/bin/env bash
+# Stop the Linger stack this tree started and leave it stopped. The GUI's
+# close runs this: recorded stack processes, llama-server, this machine's
+# Local Computer daemons, and the local PostgreSQL cluster go down, and
+# nothing starts. Idempotent: running it when nothing is up is a no-op.
+# State stays in place; the next ./linger-launcher.sh starts fresh.
+set -euo pipefail
+
+TREE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STATE_DIR="${LINGER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/linger}"
+PID_FILE="${STATE_DIR}/stack.pids"
+
+log() { printf '[linger-stop] %s\n' "$*"; }
+
+stop_stack() {
+    [ -f "${PID_FILE}" ] || return 0
+    log "stopping the Linger stack"
+    local name pid
+    while read -r name pid; do
+        [ -n "${pid:-}" ] && kill "${pid}" 2>/dev/null || true
+    done < "${PID_FILE}"
+    sleep 1
+}
+
+# llama-server is spawned detached as its own process group and may outlive
+# stack.pids (or never land in it), so stop it by its own pid file and by
+# scanning for this tree's binary. A user's own llama-server on another path
+# is left alone.
+stop_llama() {
+    local pid_file="${STATE_DIR}/llama-server.pid" pid
+    if [ -f "${pid_file}" ]; then
+        pid="$(cat "${pid_file}" 2>/dev/null || true)"
+        if [ -n "${pid}" ]; then
+            log "stopping llama-server (${pid})"
+            kill "${pid}" 2>/dev/null || true
+        fi
+    fi
+    while read -r pid; do
+        [ -n "${pid}" ] || continue
+        log "stopping llama-server (${pid})"
+        kill "${pid}" 2>/dev/null || true
+    done < <(pgrep -f "${TREE_DIR}/bin/llama-server" 2>/dev/null || true)
+    sleep 1
+}
+
+stop_local_computers() {
+    local cli
+    for cli in "${HOME}/.local/bin/linger-computer-"*; do
+        if [ -x "${cli}" ]; then
+            log "stopping $(basename "${cli}")"
+            "${cli}" daemon stop >/dev/null 2>&1 || true
+        fi
+    done
+}
+
+stop_local_database() {
+    if [ -d "${HOME}/.local/pgsql/data" ] && command -v pg_ctl >/dev/null 2>&1; then
+        log "stopping PostgreSQL"
+        pg_ctl -D "${HOME}/.local/pgsql/data" stop -m immediate >/dev/null 2>&1 || true
+    fi
+}
+
+# Three passes so nothing of the run survives one, the same bar the
+# launcher's stop_previous sets before it starts again.
+stop_stack
+stop_llama
+stop_local_computers
+stop_stack
+stop_llama
+stop_local_computers
+stop_stack
+stop_llama
+stop_local_computers
+stop_local_database
+
+rm -f "${PID_FILE}" "${STATE_DIR}/llama-server.pid"
+log "stack stopped"
+GUI_STOP
+    chmod +x "${target}"
+}
+
+# Replaces a bundled Node.js binary with a launcher that runs the operating
+# system's node (kan-linux ships one), keeping the file executable where
+# consumers resolve it so bundle layouts and integrity checks stay untouched.
+write_node_shim() {
+    local target="$1"
+    [ -f "${target}" ] || return 0
+    cat > "${target}" <<'NODE_LAUNCHER'
+#!/bin/sh
+# This package bundles no Node.js runtime; run the operating system's node.
+# Set LINGER_NODE to point at a specific binary.
+if [ -n "${LINGER_NODE:-}" ]; then
+  exec "$LINGER_NODE" "$@"
+fi
+if [ -x /opt/node/bin/node ]; then
+  exec /opt/node/bin/node "$@"
+fi
+if command -v node >/dev/null 2>&1; then
+  exec node "$@"
+fi
+echo 'Linger needs Node.js on PATH, or LINGER_NODE set to a node binary. This package bundles none.' >&2
+exit 127
+NODE_LAUNCHER
+    chmod 755 "${target}"
+}
+
+# The Desktop GUI shell: the official Electron layout from
+# apps/desktop/packaging/linux/package.py, staged at the tree root so `linger`
+# is the Electron binary (like upstream's release). Its bundled Node.js runs
+# the operating system's node like the Computer release's; the installer's
+# native payloads (TeamHub, services, PostgreSQL) stay out — this tree runs
+# those itself with system Node and system PostgreSQL.
+stage_desktop_gui() {
+    local pkg_tree="$1"
+    log "package: Desktop GUI (Electron shell)"
+    (
+        cd "${PROJECT_ROOT}/apps/desktop"
+        LINGER_DESKTOP_DAEMON_TARGETS=linux-x64 node build.mjs
+        python3 packaging/linux/package.py \
+            --out "${PROJECT_ROOT}/.linger-runtime/desktop-package"
+    ) || die "Desktop GUI build failed"
+    local archive
+    archive="$(find "${PROJECT_ROOT}/.linger-runtime/desktop-package" \
+        -maxdepth 1 -name 'Linger-*-linux-x64.tar.gz' | head -1)"
+    [ -n "${archive}" ] && [ -f "${archive}" ] \
+        || die "Desktop GUI build did not produce a Linger-*-linux-x64.tar.gz"
+    tar -xzf "${archive}" -C "${pkg_tree}" --strip-components=1
+    write_node_shim "${pkg_tree}/resources/runtime/bin/node"
+    log "package: Desktop GUI staged → ${pkg_tree}/linger (Electron)"
 }
 
 # kan-linux serves this OS only. The deps part's pinned Node runtime exists to
@@ -870,14 +1044,20 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
                --database-url (or TEAMHUB_DATABASE_URL) and checks that the
                PostgreSQL it names is reachable. The image bake does this for
                /opt/linger; run it once for a tree copied in by hand.
-  ./linger     start TeamHub + Node Services + Web (needs Node on PATH);
-               also starts the bundled llama-server on the model Settings ›
-               Models chose (else LINGER_LLAMA_MODEL, else the single
-               llm/*.gguf), and installs, pairs, and starts this machine's
-               Local Computer (see connect-local-computer.mjs)
-  ./linger-browser-launcher.sh
-               desktop/dock entry: ./linger if the stack is down, then open
-               the browser at http://localhost:3000
+  ./linger     the Desktop GUI (the official Electron binary). Its startup
+               runs ./linger-launcher.sh and its close runs ./linger-stop.sh;
+               it loads http://localhost:3000 (LINGER_SERVER_URL overrides).
+  ./linger-launcher.sh
+               bring the stack up: stop what a previous run left behind, start
+               the local database, then ./linger-stack.sh detached; exits once
+               /healthz answers. The GUI startup (and the desktop/dock icon)
+               runs this by absolute path (e.g. /opt/linger/linger-launcher.sh).
+  ./linger-stop.sh
+               the walk-away half: stack processes, llama-server, Local
+               Computer daemons, and the local PostgreSQL cluster go down.
+  ./linger-stack.sh
+               the stack itself (TeamHub + Node Services + Web + the managed
+               llama-server); linger-launcher.sh starts it detached.
   connect-local-computer.mjs
                install + pair + start this machine's Local Computer, so the
                web UI opens with the computer connected; run it by hand to
@@ -902,14 +1082,16 @@ Runtime requirements:
   - Node.js on PATH (kan-linux ships it; this package bundles none)
   - PostgreSQL 17 with pgvector (TEAMHUB_DATABASE_URL in config/linger.env
     or the environment)
-  - No Electron shell, no voice runtime, no bundled PostgreSQL or Node.
+  - No voice runtime, no bundled PostgreSQL or Node; the GUI shell is the
+    official Electron one and its bundled Node.js runs the system node.
 
 kan-linux install layout: copy this tree to /opt/linger and link
-/usr/local/bin/linger to /opt/linger/linger.
+/usr/local/bin/linger to /opt/linger/linger (the GUI binary).
 EOF
-    write_relocatable_launcher "${pkg_tree}/linger"
-    write_browser_launcher "${pkg_tree}/linger-browser-launcher.sh"
-    cp -a "${PROJECT_ROOT}/scripts/linger-browser-launcher-for-release.sh" "${pkg_tree}/linger-browser-launcher.sh"
+    write_relocatable_launcher "${pkg_tree}/linger-stack.sh"
+    write_gui_launcher "${pkg_tree}/linger-launcher.sh"
+    write_gui_stop "${pkg_tree}/linger-stop.sh"
+    stage_desktop_gui "${pkg_tree}"
     cat > "${pkg_tree}/llm/README.txt" <<EOF
 Place exactly one .gguf model here and ./linger starts llama-server with it,
 or point Settings › Models at a .gguf anywhere on this machine — that is the
@@ -1182,27 +1364,19 @@ package_run() {
         || die "no release package at ${PACKAGE_TREE}; run scripts/build.sh package first"
     load_env "${PROJECT_ROOT}/scripts/local-defaults.env"
     load_env "${PROJECT_ROOT}/.env"
-    ensure_database
-
-    local pid_file="${PACKAGE_STATE_DIR}/stack.pids"
-    if [ -f "${pid_file}" ]; then
-        local name pid stale=0
-        while read -r name pid; do
-            [ -n "${pid:-}" ] || continue
-            if kill -0 "${pid}" 2>/dev/null; then
-                die "package stack already running (${name} ${pid}); run scripts/build.sh package_stop first"
-            fi
-            stale=1
-        done < "${pid_file}"
-        [ "${stale}" = "1" ] && rm -f "${pid_file}"
-    fi
 
     mkdir -p "${PACKAGE_STATE_DIR}"
     export LINGER_STATE_DIR="${PACKAGE_STATE_DIR}"
-    log "package: starting ${PACKAGE_TREE}/linger (state in ${PACKAGE_STATE_DIR})"
-    "${PACKAGE_TREE}/linger" &
-    local linger_pid=$!
-    wait "${linger_pid}"
+    log "package: starting the stack (state in ${PACKAGE_STATE_DIR})"
+    "${PACKAGE_TREE}/linger-launcher.sh"
+
+    log "package: launching the Desktop GUI (${PACKAGE_TREE}/linger)"
+    LINGER_SERVER_URL="${LINGER_SERVER_URL:-http://localhost:${PORT:-3000}}" \
+        "${PACKAGE_TREE}/linger" || true
+
+    # The GUI's close already ran linger-stop.sh; running it again is a no-op
+    # and covers a GUI that exited without the hook.
+    "${PACKAGE_TREE}/linger-stop.sh" || true
 }
 
 # package_stop stops the stack package_run started: SIGTERM every PID the
@@ -1297,11 +1471,12 @@ Development tree (out/linger/):
   config/         VERSION and notes
 
 Release tree (out/package/Linger-<version>-for-kanlinux, built by package):
-  linger          relocatable launcher (system Node, voice-free roles;
+  linger          the Desktop GUI (the official Electron binary)
+  linger-launcher.sh
+                  bring the stack up (GUI startup / desktop-dock entry)
+  linger-stop.sh  walk away: stop the stack and the local database
+  linger-stack.sh the stack itself (system Node, voice-free roles;
                   starts the bundled llama-server when a model resolves)
-  linger-browser-launcher.sh
-                  desktop/dock entry: start the stack if needed, open the
-                  browser at http://localhost:3000
   bin/            stripped teamhub, migrate, account + the bundled llama.cpp
                   tools (llama-server, llama-cli, llama-completion,
                   llama-bench, llama-mtmd-cli, llama-gguf-split with their
