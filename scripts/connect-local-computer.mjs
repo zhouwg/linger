@@ -51,7 +51,7 @@ if (isPaired(cli)) {
 } else {
   await pair(cli);
 }
-startDaemon(cli);
+await startDaemon(cli);
 
 function log(message) {
   process.stdout.write(`[connect-local-computer] ${message}\n`);
@@ -231,37 +231,69 @@ function readOwner() {
   }
 }
 
-function startDaemon(cli) {
+async function startDaemon(cli) {
   // `daemon start` refuses to start a second daemon, so a login that already
   // started one, or a rerun over a live daemon, must not count as a failure.
   if (daemonRunning(cli)) {
     log(`${cli.name} is already running`);
-    return;
+  } else {
+    log(`starting ${cli.name}`);
+    const result = spawnSync(cli.path, ["daemon", "start"], {
+      stdio: ["ignore", "inherit", "inherit"],
+    });
+    if (result.status !== 0) {
+      fail(`${cli.name} daemon start failed (exit ${result.status})`);
+    }
   }
-  log(`starting ${cli.name}`);
-  const result = spawnSync(cli.path, ["daemon", "start"], {
-    stdio: ["ignore", "inherit", "inherit"],
+  await awaitGateway(cli);
+}
+
+// The setup wizard counts this computer as connected only once the daemon's
+// gateway connection settles, so wait for that instead of walking away from a
+// bare "running". A daemon that dies while waiting gets one restart: this run
+// may still have been racing the stack's own services into readiness.
+async function awaitGateway(cli, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  let retried = false;
+  while (Date.now() < deadline) {
+    const state = daemonState(cli);
+    if (state?.gateway_state === "connected") {
+      log(`${cli.name} is connected`);
+      return;
+    }
+    if (state && state.state !== "running" && !retried) {
+      retried = true;
+      log(`${cli.name} stopped before connecting; starting it again`);
+      spawnSync(cli.path, ["daemon", "start"], {
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  log(
+    `${cli.name} has not connected yet; it keeps connecting in the background`,
+  );
+}
+
+function daemonState(cli) {
+  const result = spawnSync(cli.path, ["daemon", "status", "--json"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
   });
   if (result.status !== 0) {
-    fail(`${cli.name} daemon start failed (exit ${result.status})`);
+    return undefined;
+  }
+  try {
+    return JSON.parse(result.stdout).daemon;
+  } catch {
+    return undefined;
   }
 }
 
 // `daemon status` always exits 0 — it reports, it does not judge — so
 // liveness comes from its structured state field.
 function daemonRunning(cli) {
-  const result = spawnSync(cli.path, ["daemon", "status", "--json"], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  if (result.status !== 0) {
-    return false;
-  }
-  try {
-    return JSON.parse(result.stdout).daemon?.state === "running";
-  } catch {
-    return false;
-  }
+  return daemonState(cli)?.state === "running";
 }
 
 async function request(method, route, options) {
