@@ -19,7 +19,7 @@ func TestAnotherMeInstructionsMigrationPreservesCustomIdentityAndRuntime(t *test
 	migrationsUp := make([]string, 0, 2)
 	for _, name := range []string{
 		"00881_use_delegate_display_name_in_instructions.sql",
-		"00920_another_me_reply_language.sql",
+		"00927_another_me_reply_language.sql",
 	} {
 		data, err := migrations.Files.ReadFile(name)
 		if err != nil {
