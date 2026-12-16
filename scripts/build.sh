@@ -17,6 +17,8 @@
 #   ./scripts/build.sh clean       remove out/
 #   ./scripts/build.sh help        show this help
 #
+#   ./deploy.sh --database-url 'postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable'
+#
 # The development tree (out/linger/) maps onto a local install layout:
 #   linger          start script for the local stack
 #   bin/            teamhub, migrate, account (Go)

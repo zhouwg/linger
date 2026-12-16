@@ -52,6 +52,11 @@ if (isPaired(cli)) {
   await pair(cli);
 }
 await startDaemon(cli);
+await dedupeLocalComputers(cli).catch((error) => {
+  log(
+    `could not remove duplicate Local Computers (${error instanceof Error ? error.message : error}); continuing`,
+  );
+});
 
 function log(message) {
   process.stdout.write(`[connect-local-computer] ${message}\n`);
@@ -296,6 +301,48 @@ function daemonRunning(cli) {
   return daemonState(cli)?.state === "running";
 }
 
+// One machine keeps one Local Computer record. Every enrollment mints a new
+// record, so a re-pair after a state cleanup, or the desktop's own enrollment
+// beside the daemon's, piles up duplicates of this machine in the workspace.
+// Keep the record the daemon runs and remove every other record that names
+// this machine, so the workspace always shows exactly one of it.
+async function dedupeLocalComputers(cli) {
+  const owner = readOwner();
+  const session = await request("POST", "/v0/auth/login", {
+    body: { identifier: owner.owner_email, password: owner.owner_password },
+    action: "Sign in as the local owner",
+  });
+  const cookie = session.response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  try {
+    const tenant = tenantId(session.body);
+    const listed = await request(
+      "GET",
+      `/v0/tenants/${encodeURIComponent(tenant)}/local-computers`,
+      { cookie, action: "List Local Computers" },
+    );
+    const name = hostname().slice(0, 120);
+    const keep = daemonState(cli)?.computer_id;
+    for (const computer of listed.body?.items ?? []) {
+      const id = computer.computer_id;
+      if (!id || id === keep || computer.display_name !== name) continue;
+      log(`removing duplicate Local Computer ${id} (${computer.display_name})`);
+      await request(
+        "DELETE",
+        `/v0/tenants/${encodeURIComponent(tenant)}/local-computers/${encodeURIComponent(id)}`,
+        { cookie, action: "Remove a duplicate Local Computer" },
+      );
+    }
+  } finally {
+    await fetch(`${teamhub}/v0/auth/logout`, {
+      method: "POST",
+      headers: { cookie },
+    }).catch(() => undefined);
+  }
+}
+
 async function request(method, route, options) {
   let response;
   try {
@@ -315,7 +362,8 @@ async function request(method, route, options) {
       `${options.action} failed: TeamHub is unreachable at ${teamhub} (${error instanceof Error ? error.message : "network error"})`,
     );
   }
-  if (response.ok) return { response, body: await response.json() };
+  if (response.ok)
+    return { response, body: await response.json().catch(() => undefined) };
   const code = await response
     .json()
     .then((body) => body?.error?.code)
