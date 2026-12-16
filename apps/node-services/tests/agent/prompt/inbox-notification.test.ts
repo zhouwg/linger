@@ -35,7 +35,7 @@ describe("Inbox notification message previews", () => {
   Showing all 1 new message:
     message-5 Alice: "Latest"
 
-Use the messages shown above when they provide enough context. If more context is needed, use teamhub message read or teamhub message search to read history that is not already represented in your current context. Read earlier messages only when they may affect your response. Follow your role instructions.`);
+Use the messages shown above when they provide enough context. If more context is needed, use teamhub message read or teamhub message search to read history that is not already represented in your current context. Read earlier messages only when they may affect your response. Follow your role instructions. When a reply is owed, whatever the messages ask you to say goes out through a teamhub message send call in your shell; the text of your final message is never delivered.`);
   });
 
   it("keeps $ sequences of a message as written", () => {

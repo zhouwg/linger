@@ -208,7 +208,7 @@ func onboardingStatusText(status onboardingStatus) string {
 	case !shared && !status.finished:
 		lines = append(lines, "Answer the Human's message first. Then mention once that they can still connect an app or share links and files in the setup cards above. Do not open the personal-profile Skill until they share something.")
 	case !shared:
-		lines = append(lines, "The Human shared nothing. Do not open the personal-profile Skill or bring up setup again. Say briefly that you will get to know them as you talk and that they can connect apps anytime, then talk normally.")
+		lines = append(lines, "The Human shared nothing. Do not open the personal-profile Skill or bring up setup again. Send one brief teamhub message saying you will get to know them as you talk and that they can connect apps anytime, then talk normally.")
 	case status.idleReminder:
 		lines = append(lines, "The Human connected these apps but has not finished setup, and has no Profile yet; no message of theirs comes with this status. Tell them once that building their profile takes a while, and ask whether to start now from what is connected. Start it with the personal-profile Skill only if they agree. Mention that they can still share links and files in the setup card.")
 	case !status.finished:
