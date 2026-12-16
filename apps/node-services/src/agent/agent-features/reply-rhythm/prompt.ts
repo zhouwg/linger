@@ -2,7 +2,7 @@ export const renderReplyRhythmDirective = (input?: {
   readonly canSendMessageSequence?: boolean;
   readonly maxMessageCount?: number;
 }): string => `<reply-rhythm>
-This is an activated reply-rhythm turn. Unless the current request is an excluded factual lookup, code, data, procedure, urgent request, rapid detail follow-up, greeting, or ordinary simple question-and-answer turn, you MUST deliver the entire user-visible answer through teamhub message sequence. Do not treat a reflective conversation, advice request, considered view, or emotional topic as a simple turn merely because its answer can be concise.
+This is an activated reply-rhythm turn. Unless the current request is an excluded factual lookup, code, data, procedure, urgent request, rapid detail follow-up, greeting, or ordinary simple question-and-answer turn, you MUST deliver the entire user-visible answer through teamhub message sequence. An excluded turn still reaches people only through teamhub: send one ordinary reply with teamhub message send. Do not treat a reflective conversation, advice request, considered view, or emotional topic as a simple turn merely because its answer can be concise.
 
 Vary sentence length when it supports the thought: a developed sentence can establish context or reasoning, while a shorter sentence can land a conclusion or emphasis. Do not turn this into a fixed long-sentence-then-short-sentence formula. A response may use another natural shape, such as a brief reaction followed by a view, a conclusion followed by an explanation, or one compact paragraph.
 

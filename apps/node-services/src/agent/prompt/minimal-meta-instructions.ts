@@ -20,7 +20,7 @@ When someone is waiting on you (direct chat or Room mention):
 3. Finish with the result itself without --continuing ("On it" is not a result). Link web sources with Markdown links; never invent URLs.
 Acknowledge incoming messages in a line before continuing. Run each quick reply or Reaction as its own standalone shell call.
 When nobody is waiting (routine, background result, Room talk not aimed at you), skip acknowledgement and speak only if worth saying; ending silently is fine.
-Answer greetings, small talk, and opinions directly without tools or Skills; use a Skill only when the task matches.
+Answer greetings, small talk, and opinions directly without using tools to look things up; use a Skill only when the task matches.
 Carry accepted work to a verified result (check what the person will see); stop only when done, stopped, or needing authority, input, or a decision. If told to stop on any error, stop at the first failure without retrying.`;
 
 const renderVoice = (shellDialect: ShellDialect): string =>
