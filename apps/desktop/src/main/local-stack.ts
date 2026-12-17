@@ -114,35 +114,51 @@ function runStackScript(
   });
 }
 
+let startInFlight: Promise<boolean> | undefined;
+
+// Whether linger-launcher.sh is bringing the stack up right now. The window
+// shows "Starting Linger" for that stretch instead of the unreachable page.
+export function isLocalStackStarting(): boolean {
+  return startInFlight !== undefined;
+}
+
 // Brings up the release tree's stack (teamhub, node services, web). The
 // launcher polls the stack's health endpoint before exiting 0, so a zero exit
 // means the stack answers. Failures only log: the GUI can still connect to a
-// server that is already running.
-export async function startLocalStack(log: Logger): Promise<void> {
+// server that is already running. Returns whether the stack came up.
+export async function startLocalStack(log: Logger): Promise<boolean> {
   const directory = stackScriptsDirectory();
-  if (!directory) return;
-  try {
-    const result = await runStackScript(
-      directory,
-      "linger-launcher.sh",
-      START_TIMEOUT_MS,
-    );
-    if (result.ok) {
-      log.info("desktop.local_stack_start", { ms: result.ms });
-      return;
+  if (!directory) return true;
+  if (startInFlight) return startInFlight;
+  startInFlight = (async () => {
+    try {
+      const result = await runStackScript(
+        directory,
+        "linger-launcher.sh",
+        START_TIMEOUT_MS,
+      );
+      if (result.ok) {
+        log.info("desktop.local_stack_start", { ms: result.ms });
+        return true;
+      }
+      log.error("desktop.local_stack_start_failed", {
+        ms: result.ms,
+        timed_out: result.timedOut,
+        ...(result.error !== undefined ? { error: result.error } : {}),
+        ...(result.stdout ? { stdout: result.stdout } : {}),
+        ...(result.stderr ? { stderr: result.stderr } : {}),
+      });
+      return false;
+    } catch (error) {
+      log.error("desktop.local_stack_start_failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    } finally {
+      startInFlight = undefined;
     }
-    log.error("desktop.local_stack_start_failed", {
-      ms: result.ms,
-      timed_out: result.timedOut,
-      ...(result.error !== undefined ? { error: result.error } : {}),
-      ...(result.stdout ? { stdout: result.stdout } : {}),
-      ...(result.stderr ? { stderr: result.stderr } : {}),
-    });
-  } catch (error) {
-    log.error("desktop.local_stack_start_failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
+  })();
+  return startInFlight;
 }
 
 export async function stopLocalStack(log: Logger): Promise<void> {

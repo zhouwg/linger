@@ -866,7 +866,10 @@ Gateway and runs Agents. The daemon exits with the app.
   stalled load still reveals the window; `preloadAuthenticated` loads the
   enrolled server in the hidden window without showing it, and `prewarmAssets`
   warms `/` and `/assets/*` in `session.defaultSession`'s HTTP cache. On
-  launch the window loads `serverUrl` without a blocking HTTP probe; if
+  launch the window loads `serverUrl` without a blocking HTTP probe; on a
+  release-tree launch where `linger-launcher.sh` is still bringing the stack
+  up, boot shows the Starting page instead of loading an unreachable server,
+  then loads the product once that launcher reports `/healthz`. If
   `did-fail-load` fires for the current `serverUrl` and
   `localServer.isStarting(serverUrl)` sees an active resume (or a valid
   matching `local-server.json` before `LocalServer.start()` runs), it shows the

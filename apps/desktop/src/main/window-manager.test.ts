@@ -273,6 +273,7 @@ function setup(
   options: {
     background?: boolean;
     localServerResumable?: (serverUrl: string) => Promise<boolean>;
+    localServerStarting?: () => boolean;
     microphoneAccess?: MicrophoneAccessApi;
     hideOnClose?: () => boolean | Promise<boolean>;
     requestQuit?: () => void | Promise<void>;
@@ -304,6 +305,9 @@ function setup(
     ...(options.requestQuit ? { requestQuit: options.requestQuit } : {}),
     ...(options.localServerResumable
       ? { localServerResumable: options.localServerResumable }
+      : {}),
+    ...(options.localServerStarting
+      ? { localServerStarting: options.localServerStarting }
       : {}),
     ...(options.microphoneAccess
       ? { microphoneAccess: options.microphoneAccess }
@@ -362,6 +366,23 @@ describe("WindowManagerModule", () => {
     manager.setServer(local, undefined, { reason: "local_ready" });
     await flush();
     expect(content.loadURL).toHaveBeenCalledTimes(1);
+    await host.stop("quit");
+  });
+
+  it("shows Starting on boot while the local stack launcher is running", async () => {
+    const local = "http://localhost:3000";
+    const { manager, host } = setup(
+      { serverUrl: local },
+      { localServerStarting: () => true },
+    );
+    await host.start();
+
+    const content = contentView().webContents;
+    expect(content.loadURL).toHaveBeenCalledTimes(1);
+    expect(content.loadURL).toHaveBeenCalledWith("app://offline/?starting=1");
+
+    manager.loadServer("local_ready");
+    expect(content.loadURL).toHaveBeenLastCalledWith(local);
     await host.stop("quit");
   });
 

@@ -79,6 +79,7 @@ import {
   type SourceDependencies,
 } from "./local-server.js";
 import {
+  isLocalStackStarting,
   stackScriptsDirectory,
   startLocalStack,
   stopLocalStack,
@@ -251,10 +252,10 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     return;
   }
   config.ensureInstallId();
-  // The stack comes up behind the window: the guide (or product) shows at
-  // once and waits for services the way the browser path does, instead of a
-  // blank window while linger-launcher.sh runs.
-  void startLocalStack(log);
+  // The release tree's stack comes up behind the window: linger-launcher.sh
+  // restarts it on every launch, so boot shows Starting until /healthz answers
+  // and then loads the product instead of an unreachable server page.
+  const stackStart = startLocalStack(log);
   const defaultDisplayName = os.hostname();
   const daemonDirectory = path.join(userData, "computer");
   const credentials = new CredentialStore(
@@ -385,7 +386,9 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
     preload: path.join(here, "../preload/index.cjs"),
     shellPreload: path.join(here, "../preload/shell.cjs"),
     background: background || needsSetup,
-    localServerResumable: (url) => localServer.isStarting(url),
+    localServerResumable: async (url) =>
+      isLocalStackStarting() || (await localServer.isStarting(url)),
+    localServerStarting: () => isLocalStackStarting(),
     hideOnClose: () =>
       // A release-tree launch owns the stack's lifecycle: closing the window
       // quits so linger-stop.sh runs (the appliance's stop semantics), where
@@ -405,6 +408,12 @@ async function main(lifecycle: AppLifecycle): Promise<void> {
           },
         }
       : {}),
+  });
+  // Starting Linger stays up until linger-launcher.sh reports /healthz, then
+  // the product loads. A stack that never came up gets the start-failed page.
+  void stackStart.then((ok) => {
+    if (ok) windows.loadServer("local_ready");
+    else windows.showStartFailed("local_stack");
   });
   const openExternal = (url: string): Promise<void> =>
     process.platform === "linux" ? openWithXdg(url) : shell.openExternal(url);

@@ -82,6 +82,9 @@ export interface WindowManagerOptions {
   readonly shellPreload: string;
   readonly background: boolean;
   readonly localServerResumable?: (serverUrl: string) => Promise<boolean>;
+  // True while the release tree's linger-launcher.sh is still bringing the
+  // stack up, so boot shows Starting instead of loading an unreachable server.
+  readonly localServerStarting?: () => boolean;
   // macOS system microphone permission gate so getUserMedia asks or denies
   // instead of silently receiving zero-filled PCM buffers from CoreAudio.
   readonly microphoneAccess?: MicrophoneAccessApi;
@@ -915,6 +918,10 @@ export class WindowManagerModule implements Module {
     const serverUrl = this.#serverUrl();
     if (!serverUrl) {
       this.#loadOffline();
+      return;
+    }
+    if (reason === "boot" && this.#options.localServerStarting?.() === true) {
+      this.showStarting();
       return;
     }
     this.#navigateToServer(serverUrl, { reason });
