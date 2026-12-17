@@ -114,6 +114,24 @@ function cpuSummary(): string {
 }
 
 /**
+ * Distribution identity from /etc/os-release. os.release() is the kernel
+ * version, which a model repeats as "the OS" if the report labels it that way.
+ */
+function osDistribution(): string {
+  try {
+    const text = readFileSync("/etc/os-release", "utf8");
+    const get = (key: string) =>
+      new RegExp(`^${key}=["']?([^"\n'"]+)["']?$`, "m").exec(text)?.[1];
+    return (
+      get("PRETTY_NAME") ??
+      [get("NAME"), get("VERSION_ID")].filter(Boolean).join(" ")
+    );
+  } catch {
+    return `${osType()} (no /etc/os-release)`;
+  }
+}
+
+/**
  * Read-only environment and toolchain report. Deliberately structured as fixed
  * sections so a small model can quote a line instead of parsing prose.
  */
@@ -145,7 +163,9 @@ export async function checkEnv(paths: KanPaths): Promise<{
     "step: sys_inspect",
     "action: check_env",
     "## System",
-    `- os: ${osType()} ${release()} (${arch()})`,
+    `- os: ${osDistribution()}`,
+    `- kernel: ${osType()} ${release()}`,
+    `- arch: ${arch()}`,
     `- cpu: ${cpuSummary()}`,
     `- memory: ${Math.floor(totalmem() / (1024 * 1024))} MiB total, ${Math.floor(freemem() / (1024 * 1024))} MiB free`,
     diskLine,
@@ -162,7 +182,8 @@ export async function checkEnv(paths: KanPaths): Promise<{
       tool: "sys_inspect",
       action: "check_env",
       platform: process.platform,
-      release: release(),
+      os_pretty_name: osDistribution(),
+      kernel_release: release(),
       arch: arch(),
       cpu_count: cpus().length,
       totalmem_bytes: totalmem(),
@@ -244,30 +265,34 @@ function resolveLogFile(paths: KanPaths, target: string): string {
 }
 
 /** Kernel messages via dmesg with fixed argv (no user input on the command line). */
+/**
+ * Kernel messages through fixed argv only. dmesg is the direct source but
+ * kernel.dmesg_restrict=1 denies it to an unprivileged desktop user, so fall
+ * back to the journal, which reads the same ring without the capability.
+ */
 async function readKernelLog(): Promise<string> {
-  try {
-    const { stdout } = await run(
-      "dmesg",
-      ["--level=err,warn", "--color=never"],
-      {
-        timeout: 3_000,
-        maxBuffer: 256 * 1024,
-        windowsHide: true,
-      },
-    );
-    return stdout;
-  } catch {
+  const attempts: Array<[string, string[]]> = [
+    ["dmesg", ["--level=err,warn", "--color=never"]],
+    ["dmesg", []],
+    ["journalctl", ["--kernel", "--no-pager", "-n", "80"]],
+  ];
+  const errors: string[] = [];
+  for (const [bin, args] of attempts) {
     try {
-      const { stdout } = await run("dmesg", [], {
-        timeout: 3_000,
+      const { stdout } = await run(bin, args, {
+        timeout: 4_000,
         maxBuffer: 256 * 1024,
         windowsHide: true,
       });
-      return stdout;
+      if (stdout.trim() !== "") return stdout;
+      errors.push(`${bin} ${args.join(" ")}: empty output`);
     } catch (e) {
-      return `dmesg unavailable: ${e instanceof Error ? e.message : String(e)}`;
+      errors.push(
+        `${bin} ${args.join(" ")}: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
   }
+  return `kernel log unavailable (dmesg is restricted on this machine and the journal did not answer)\n${errors.join("\n")}`;
 }
 
 /**

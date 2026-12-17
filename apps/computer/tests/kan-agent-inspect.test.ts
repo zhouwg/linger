@@ -46,6 +46,10 @@ describe("checkEnv", () => {
     expect(text).toContain("STATUS: OK");
     expect(text).toContain("## System");
     expect(text).toContain("## Toolchain");
+    // Distribution and kernel are separate lines: os.release() is the kernel.
+    expect(text).toMatch(/^- os: /m);
+    expect(text).toMatch(/^- kernel: /m);
+    expect(text).toMatch(/^- arch: /m);
     expect(text).not.toContain("super-secret-value");
     expect(text).not.toContain("KAN_SECRET_TOKEN");
     // PATH is allowlisted; secrets are not.
