@@ -314,7 +314,9 @@ if [ -f "${OWNER_FILE}" ]; then
     OWNER_PASSWORD="$(OWNER_FILE="${OWNER_FILE}" node -p "JSON.parse(require('node:fs').readFileSync(process.env.OWNER_FILE, 'utf8')).owner_password")"
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" create-owner --email "${OWNER_EMAIL}" --password-stdin
 else
-    OWNER_EMAIL="${OWNER_EMAIL:-owner@linger.local}"
+    # kan-linux is single-user: greet the person as this machine's user, not
+    # as "owner" (provisionOwner takes the display name from the email).
+    OWNER_EMAIL="${OWNER_EMAIL:-$(id -un 2>/dev/null || echo owner)@linger.local}"
     OWNER_PASSWORD="$(od -An -N10 -tx1 /dev/urandom | tr -d ' \n')"
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" create-owner --email "${OWNER_EMAIL}" --password-stdin
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" set-password --email "${OWNER_EMAIL}" --password-stdin
@@ -499,7 +501,9 @@ if [ -f "${OWNER_FILE}" ]; then
     OWNER_PASSWORD="$(OWNER_FILE="${OWNER_FILE}" node -p "JSON.parse(require('node:fs').readFileSync(process.env.OWNER_FILE, 'utf8')).owner_password")"
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" create-owner --email "${OWNER_EMAIL}" --password-stdin
 else
-    OWNER_EMAIL="${OWNER_EMAIL:-owner@linger.local}"
+    # kan-linux is single-user: greet the person as this machine's user, not
+    # as "owner" (provisionOwner takes the display name from the email).
+    OWNER_EMAIL="${OWNER_EMAIL:-$(id -un 2>/dev/null || echo owner)@linger.local}"
     OWNER_PASSWORD="$(od -An -N10 -tx1 /dev/urandom | tr -d ' \n')"
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" create-owner --email "${OWNER_EMAIL}" --password-stdin
     printf '%s' "${OWNER_PASSWORD}" | "${TREE_DIR}/bin/account" set-password --email "${OWNER_EMAIL}" --password-stdin
