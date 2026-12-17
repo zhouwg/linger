@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(
   fileURLToPath(new URL("../", import.meta.url)),
 );
-const cleanupScript = path.join(repositoryRoot, "scripts/cleanup-devenv.sh");
+const cleanupScript = path.join(repositoryRoot, "scripts/cleanup.sh");
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
@@ -29,7 +29,7 @@ async function fakeHome() {
   return home;
 }
 
-describe("cleanup-devenv", () => {
+describe("cleanup", () => {
   it("removes this user's Linger state and the PostgreSQL cluster", async () => {
     const home = await fakeHome();
     // A workspace a Computer handed to an Agent seeds read-only Skill files.

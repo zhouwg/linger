@@ -4,7 +4,7 @@
 # reads, stand up the PostgreSQL it names when that machine has none, and put
 # the desktop icon and the linger command in place. Afterwards the desktop
 # icon, or ./linger-browser-launcher.sh from a shell, starts the stack.
-#   ./deploy.sh --database-url postgres://user:pass@host:5432/dbname
+#   ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
 set -euo pipefail
 
 TREE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +12,13 @@ CONFIG="${TREE_DIR}/config/linger.env"
 web_origin="${WEB_PUBLIC_ORIGIN:-${LINGER_WEB_URL:-http://localhost:3000}}"
 
 log() { printf '[deploy] %s\n' "$*"; }
-die() { printf '[deploy] %s\n' "$*" >&2; exit 1; }
+die() {
+    local line
+    for line in "$@"; do
+        printf '[deploy] %s\n' "${line}" >&2
+    done
+    exit 1
+}
 
 database_url="${TEAMHUB_DATABASE_URL:-}"
 while (( $# > 0 )); do
@@ -22,7 +28,8 @@ while (( $# > 0 )); do
             shift 2
             ;;
         *)
-            die "usage: deploy.sh [--database-url postgres://user:pass@host:5432/dbname]"
+            die "usage: deploy.sh [--database-url postgres://user:pass@host:5432/dbname]" \
+                "example: ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable"
             ;;
     esac
 done
@@ -31,7 +38,10 @@ if [ -f "${CONFIG}" ]; then
     log "config/linger.env is already there; keeping it (remove it to write a new one)"
     database_url="$(sed -n 's/^TEAMHUB_DATABASE_URL=//p' "${CONFIG}" | tail -1)"
 else
-    [ -n "${database_url}" ] || die "give the database with --database-url or TEAMHUB_DATABASE_URL (PostgreSQL 17 with pgvector)"
+    [ -n "${database_url}" ] || die \
+        "give the database with --database-url or TEAMHUB_DATABASE_URL (PostgreSQL 17 with pgvector)" \
+        "example: ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable" \
+        "or:      TEAMHUB_DATABASE_URL=postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable ./deploy.sh"
     mkdir -p "$(dirname "${CONFIG}")"
     # The launcher loads this file into the environment, so this is every name
     # the stack needs rather than the database alone: the runner gateway the

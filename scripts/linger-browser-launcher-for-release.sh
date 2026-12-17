@@ -14,7 +14,7 @@ URL="http://localhost:${PORT}/"
 
 log() { printf '[linger-browser-launcher] %s\n' "$*"; }
 
-# What scripts/cleanup-devenv.sh stops before removing state, without the
+# What scripts/cleanup.sh stops before removing state, without the
 # removal: the stack processes it recorded, this machine's Local Computer
 # daemons, and the local PostgreSQL cluster. A process whose files are gone
 # keeps its port and answers with whatever it had, which the next start

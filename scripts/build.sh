@@ -17,7 +17,7 @@
 #   ./scripts/build.sh clean       remove out/
 #   ./scripts/build.sh help        show this help
 #
-#   ./deploy.sh --database-url 'postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable'
+#   ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
 #
 # The development tree (out/linger/) maps onto a local install layout:
 #   linger          start script for the local stack
@@ -484,7 +484,8 @@ export TEAMHUB_LOCAL_IDENTITY_KEY
 # deployment's database address lives in config/linger.env, which the image
 # bake writes. Say so rather than letting migrate fail on the missing value.
 if [ -z "${TEAMHUB_DATABASE_URL:-}" ]; then
-    echo "[linger] TEAMHUB_DATABASE_URL is not set; write it to ${TREE_DIR}/config/linger.env" >&2
+    echo "[linger] TEAMHUB_DATABASE_URL is not set; run ./deploy.sh to write ${TREE_DIR}/config/linger.env" >&2
+    echo "[linger] example: ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable" >&2
     exit 1
 fi
 
@@ -597,7 +598,7 @@ PORT="${PORT:-3000}"
 
 log() { printf '[linger-launcher] %s\n' "$*"; }
 
-# What scripts/cleanup-devenv.sh stops before removing state, without the
+# What scripts/cleanup.sh stops before removing state, without the
 # removal: the stack processes it recorded, this machine's Local Computer
 # daemons, and the local PostgreSQL cluster. A process whose files are gone
 # keeps its port and answers with whatever it had, which the next start
@@ -1052,6 +1053,8 @@ package_release() {
     cp -a "${PROJECT_ROOT}/scripts/connect-local-computer.mjs" "${pkg_tree}/connect-local-computer.mjs"
     cp -a "${PROJECT_ROOT}/scripts/deploy.sh" "${pkg_tree}/deploy.sh"
     chmod +x "${pkg_tree}/deploy.sh"
+    cp -a "${PROJECT_ROOT}/scripts/cleanup.sh" "${pkg_tree}/cleanup.sh"
+    chmod +x "${pkg_tree}/cleanup.sh"
 
     printf '%s\n' "${VERSION}" > "${pkg_tree}/config/VERSION"
     cat > "${pkg_tree}/config/README.txt" <<EOF
@@ -1061,6 +1064,16 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
                --database-url (or TEAMHUB_DATABASE_URL) and checks that the
                PostgreSQL it names is reachable. The image bake does this for
                /opt/linger; run it once for a tree copied in by hand.
+               example:
+                 ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
+  ./cleanup.sh
+               remove this machine's Linger state under \$HOME so the next
+               ./deploy.sh starts from what a fresh OS would. Stops the stack,
+               Local Computer daemons and the local PostgreSQL cluster, then
+               deletes ~/.local/state/linger, ~/.local/share/linger, the linger
+               command links, the desktop entry, and ~/.local/pgsql — including
+               every database in that cluster. Asks before removing; --yes
+               skips the prompt.
   ./linger     the Desktop GUI (the official Electron binary). Its startup
                runs ./linger-launcher.sh and its close runs ./linger-stop.sh;
                it loads http://localhost:3000 (LINGER_SERVER_URL overrides).
@@ -1500,6 +1513,10 @@ Release tree (out/package/Linger-<version>-for-kanlinux, built by package):
   linger-stop.sh  walk away: stop the stack and the local database
   linger-stack.sh the stack itself (system Node, voice-free roles;
                   starts the bundled llama-server when a model resolves)
+  deploy.sh       write config/linger.env and prepare the database
+  cleanup.sh
+                  remove this machine's \$HOME Linger state (including
+                  ~/.local/pgsql) so the next deploy.sh starts clean
   bin/            stripped teamhub, migrate, account + the bundled llama.cpp
                   tools (llama-server, llama-cli, llama-completion,
                   llama-bench, llama-mtmd-cli, llama-gguf-split with their

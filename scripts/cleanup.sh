@@ -5,7 +5,7 @@
 #
 # The user-space PostgreSQL cluster goes too, which drops the databases in it
 # (the development one included). Say --yes to run without being asked.
-#   ./scripts/cleanup-devenv.sh [--yes]
+#   ./scripts/cleanup.sh [--yes]
 set -euo pipefail
 
 # One entry per line; globs are fine. This list is the whole cleanup surface.
@@ -25,7 +25,7 @@ yes=0
 if [[ "${1:-}" == "--yes" ]]; then
     yes=1
 elif (( $# > 0 )); then
-    printf 'usage: cleanup-devenv.sh [--yes]\n' >&2
+    printf 'usage: cleanup.sh [--yes]\n' >&2
     exit 2
 fi
 
