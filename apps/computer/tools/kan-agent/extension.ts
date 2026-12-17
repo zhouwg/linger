@@ -114,13 +114,14 @@ const TOOL_USAGE_SECTION = `Kan-Agent tools for OS components on Kan-Linux (no a
 repo_fetch, install_audit, source_patch, sandbox_build, atomic_deploy, system_rollback, sys_inspect.
 - List installable components: call sys_inspect with action=list_catalog.
 - Install software: repo_fetch -> install_audit -> atomic_deploy (source class also uses sandbox_build; fix build errors with source_patch).
-- Inspect environment, toolchain, kernel logs, or generation history: call sys_inspect.
+- Environment or toolchain: sys_inspect action=check_env.
+- Kernel messages or build/audit logs: sys_inspect action=read_log (target=kernel or a log name; omit target to list logs).
 - Undo a bad deploy: system_rollback.
 These are tools, not shell commands. Call them as tools; never type their names into bash.`;
 
 const TOOL_USAGE_GUIDELINES = [
   "For installing or inspecting system components, call the kan-agent tools (sys_inspect, repo_fetch, install_audit, sandbox_build, atomic_deploy, system_rollback); never run their names in bash.",
-  "sys_inspect with action=list_catalog lists installable components and their source_type before any install.",
+  "sys_inspect actions are specific: check_env for OS/toolchain, read_log for kernel or build logs (target=kernel or a log name), list_catalog for installable components. Never answer from guesswork when one of these reports it.",
 ];
 
 export function registerToolUsagePrompt(pi: ExtensionAPI): () => void {

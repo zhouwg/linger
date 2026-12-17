@@ -186,7 +186,7 @@ describe("kan-agent tool usage prompt", () => {
       systemPromptOptions,
     } as never);
     expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
-      "sys_inspect with action=list_catalog",
+      "sys_inspect action=check_env",
     );
     expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
       "never type their names into bash",

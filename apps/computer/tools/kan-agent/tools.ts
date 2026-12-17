@@ -183,13 +183,13 @@ const sysInspectParams = Type.Object(
       ],
       {
         description:
-          "Inspection operation to perform. Use list_catalog to see installable components and their source_type.",
+          "Inspection operation: check_env (OS, CPU, memory, disk, toolchain), read_log (kernel or persisted logs; set target), list_catalog (installable components), list_generations (deploy history).",
       },
     ),
     target: Type.Optional(
       Type.String({
         description:
-          "Path, component name, or log id depending on action (optional).",
+          "Path, component name, or log id depending on action (optional). For read_log: kernel (or dmesg) or a log name under the state dir; omit to list logs.",
       }),
     ),
   },
@@ -338,7 +338,7 @@ export function createKanAgentTools(): ToolDefinition[] {
       name: "sys_inspect",
       label: "sys_inspect",
       description:
-        "Read-only inspection of system environment, shared-library deps, toolchain, kernel logs, persisted build/audit logs, the official component catalog, and generation history. Use action=list_catalog to list installable components and their source_type before installing; there is no catalog_lookup action.",
+        "Read-only inspection of system environment, shared-library deps, toolchain, kernel logs, persisted build/audit logs, the official component catalog, and generation history. action=check_env reports OS, CPU, memory, disk and toolchain versions; action=read_log returns kernel messages (target=kernel) or a persisted log (target=its name under the state dir); action=list_catalog lists installable components and their source_type before installing; there is no catalog_lookup action.",
       parameters: sysInspectParams,
       async execute(_toolCallId, params: SysInspectParams) {
         if (params.action === "check_env") {
