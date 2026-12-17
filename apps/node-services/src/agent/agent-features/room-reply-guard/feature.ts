@@ -12,10 +12,10 @@ export const ROOM_REPLY_GUARD_FEATURE_ID = "room-reply-guard";
 const DEFAULT_REPLY_CHECK_TIMEOUT_MS = 5_000;
 
 export const ROOM_REPLY_REMINDER =
-  "You have not sent a visible reply to the Room yet for this turn. Room participants cannot see your final assistant text; only messages sent through the `teamhub message` command (such as `teamhub message send`, `teamhub message card`, `teamhub message ask-user`, `teamhub message sequence`, or an emoji reaction) appear in the Room. A message sent with --continuing only says you are still working in this turn; send the reply itself (or a short handoff line if a background Task is handling it) without --continuing. Send your reply to the Room now, then finish.";
+  "You have not sent a visible reply to the Room yet for this turn. Room participants cannot see your final assistant text; only messages sent through the `teamhub message` command (such as `teamhub message send`, `teamhub message card`, `teamhub message ask-user`, `teamhub message sequence`, or an emoji reaction) appear in the Room. Run that command by calling your shell tool (bash) with the command line as its argument — never write the command as your reply text. A message sent with --continuing only says you are still working in this turn; send the reply itself (or a short handoff line if a background Task is handling it) without --continuing. Call bash with teamhub message send now, then finish.";
 
 export const TASK_REPORT_REMINDER =
-  "A Task report woke you, and the report is private. People see its result only when you send it with `teamhub message send`. Send the result now unless this wake asks you to stay quiet, then finish.";
+  "A Task report woke you, and the report is private. People see its result only when you send it with `teamhub message send`, run by calling your shell tool (bash) with that command line — never write the command as your reply text. Send the result now unless this wake asks you to stay quiet, then finish.";
 
 /** Where TeamHub found a visible reply from the Run. */
 export interface RunReplyStatus {

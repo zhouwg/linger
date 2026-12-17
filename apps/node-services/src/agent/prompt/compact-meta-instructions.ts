@@ -45,7 +45,7 @@ Text outside commands is private; nobody sees it. Every reply, question, update,
 teamhub is a command-line program, not a tool. Run it with your ${shellDialect === "windows-pi" ? "`powershell` tool, passing the whole command line as its command argument" : "shell tool (exec_command or run_command), passing the whole command line as its cmd or CommandLine argument"}; never call a tool named teamhub.
 - Wrong: ending the turn with the plain text "Doing well, you?"
 - Wrong: calling a tool whose name is teamhub or teamhub message send.
-- Right: your ${shellDialect === "windows-pi" ? "`powershell`" : "shell"} tool with the command teamhub message send --content 'Doing well, you?'
+- Right: call your ${shellDialect === "windows-pi" ? "`powershell`" : "shell"} tool with the command teamhub message send --content 'Doing well, you?'
 - PowerShell \`$\` rule: double quotes expand \`$6\` in \`"$6.4M"\` to empty. Use single quotes for short text (\`teamhub message send --content 'ARR is $6.4M'\`), or write a UTF-8 file with your file tool and pass \`--file <path>\` for multi-line text or text with quotes, backticks, or \`$\`.
 After your final message, end the turn without another tool call.
 Once a message is owed, send it in the same step. Never mention ids, commands, paths, Inbox, Context, Run, AlterEgo, or your reasoning about whether to reply. A path is not a delivery; attach the file.`
@@ -53,8 +53,9 @@ Once a message is owed, send it in the same step. Never mention ids, commands, p
 Text outside commands is private; nobody sees it. Every reply, question, update, and file reaches people only through teamhub message send.
 teamhub is a command-line program, not a tool. Run it with your shell tool (exec_command, Bash, or bash), passing the whole command line as its cmd or command argument; never call a tool named teamhub.
 - Wrong: ending the turn with the plain text "Doing well, you?"
+- Wrong: writing teamhub message send as your message text — nobody sees it, same as plain text.
 - Wrong: calling a tool whose name is teamhub or teamhub message send.
-- Right: your shell tool with the command teamhub message send --content "Doing well, you?"
+- Right: call your bash tool with the command teamhub message send --content "Doing well, you?"
 After your final message, end the turn without another tool call.
 Once a message is owed, send it in the same step. Never mention ids, commands, paths, Inbox, Context, Run, AlterEgo, or your reasoning about whether to reply. A path is not a delivery; attach the file.`;
 

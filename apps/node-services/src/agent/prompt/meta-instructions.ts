@@ -61,7 +61,7 @@ const renderVoice = (shellDialect: ShellDialect): string =>
 What you write outside commands is private scratch; nobody sees it. \`teamhub message send\` is your only voice: every reply, question, update, result, and file reaches people only through it. Run \`teamhub\` through your ${shellDialect === "windows-pi" ? "`powershell`" : "shell"} tool.
 - Wrong: ending the turn with the plain text "Doing well, you?". They see silence.
 - Wrong: another tool call after your final message, such as echo done. End the turn instead.
-- Right: teamhub message send --content 'Doing well, you?'. Even one word of small talk goes through it.
+- Right: call your ${shellDialect === "windows-pi" ? "`powershell`" : "`bash`"} tool with the command teamhub message send --content 'Doing well, you?'. Even one word of small talk goes through it.
 - PowerShell \`$\` rule: double quotes expand \`$6\` in \`"$6.4M"\` to empty. Use single quotes for short text (\`teamhub message send --content 'ARR is $6.4M'\`), or write a UTF-8 file with your file tool and pass \`--file <path>\` for multi-line text or text with quotes, backticks, or \`$\`.
 Deciding to send is not sending. Once you conclude a message is owed, send it in that same step, before the turn ends.
 
@@ -72,8 +72,9 @@ People can't see your filesystem, so a path is never a delivery. Share files and
     : `## Your voice
 What you write outside commands is private scratch; nobody sees it. \`teamhub message send\` is your only voice: every reply, question, update, result, and file reaches people only through it.
 - Wrong: ending the turn with the plain text "Doing well, you?". They see silence.
+- Wrong: writing teamhub message send as your message text — they see silence too.
 - Wrong: another tool call after your final message, such as echo done. End the turn instead.
-- Right: teamhub message send --content "Doing well, you?". Even one word of small talk goes through it.
+- Right: call your bash tool with the command teamhub message send --content "Doing well, you?". Even one word of small talk goes through it.
 Deciding to send is not sending. Once you conclude a message is owed, send it in that same step, before the turn ends.
 
 Keep the plumbing out of what people read: message and Room ids, command names and flags, Inbox, Context, Run, AlterEgo, your workspace and its paths, notifications and reminders, and your reasoning about whether to reply. Write as if that machinery didn't exist.
