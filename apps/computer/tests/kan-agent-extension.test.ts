@@ -1,34 +1,82 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
-import { registerToolNameGuard } from "../tools/kan-agent/extension.ts";
+import {
+  registerToolNameGuard,
+  registerToolNameResultFallback,
+  registerToolUsagePrompt,
+  shellToolName,
+} from "../tools/kan-agent/extension.ts";
 
-interface ToolCallEvent {
-  toolName: string;
-  input: Record<string, unknown>;
-}
-type ToolCallResult = { block?: boolean; reason?: string } | undefined;
-type ToolCallHandler = (event: ToolCallEvent) => ToolCallResult;
+type Handler = (event: never) => unknown;
 
-function toolCallGuard(): ToolCallHandler {
-  let handler: ToolCallHandler | undefined;
+function captureHandlers(): Map<string, Handler[]> {
+  const handlers = new Map<string, Handler[]>();
   const pi = {
-    on: (_event: string, candidate: ToolCallHandler) => {
-      handler = candidate;
+    on: (event: string, candidate: Handler) => {
+      const list = handlers.get(event) ?? [];
+      list.push(candidate);
+      handlers.set(event, list);
       return () => {};
     },
   } as unknown as ExtensionAPI;
   registerToolNameGuard(pi);
-  return (event) => handler?.(event);
+  registerToolNameResultFallback(pi);
+  registerToolUsagePrompt(pi);
+  return handlers;
 }
+
+function firstHandler(
+  handlers: Map<string, Handler[]>,
+  event: string,
+): Handler | undefined {
+  return handlers.get(event)?.[0];
+}
+
+describe("shellToolName", () => {
+  it("finds a tool name at the start of a line", () => {
+    expect(shellToolName("sys_inspect --action list_catalog")).toBe(
+      "sys_inspect",
+    );
+    expect(shellToolName("repo_fetch --component go")).toBe("repo_fetch");
+  });
+
+  it("finds a tool name on a later line of a script", () => {
+    expect(shellToolName("echo hi\nsys_inspect --action list_catalog")).toBe(
+      "sys_inspect",
+    );
+    expect(shellToolName("ls\n# comment\n  install_audit --help")).toBe(
+      "install_audit",
+    );
+  });
+
+  it("unwraps quotes and env assignments before the name", () => {
+    expect(shellToolName('"sys_inspect" --action list_catalog')).toBe(
+      "sys_inspect",
+    );
+    expect(shellToolName("FOO=1 sys_inspect --action list_catalog")).toBe(
+      "sys_inspect",
+    );
+  });
+
+  it("ignores ordinary commands and mentions", () => {
+    expect(shellToolName("echo sys_inspect")).toBeUndefined();
+    expect(shellToolName("ls -la /var/log")).toBeUndefined();
+    expect(shellToolName("teamhub message send --content 'sys_inspect'")).toBe(
+      undefined,
+    );
+    expect(shellToolName("")).toBeUndefined();
+    expect(shellToolName("# sys_inspect")).toBeUndefined();
+  });
+});
 
 describe("kan-agent tool name guard", () => {
   it("refuses a shell call that runs a tool name as a command", () => {
-    const guard = toolCallGuard();
+    const guard = firstHandler(captureHandlers(), "tool_call")!;
     const bash = guard({
       toolName: "bash",
-      input: { command: "sys_inspect list_catalog" },
-    });
+      input: { command: "sys_inspect --action list_catalog" },
+    } as never);
     expect(bash).toEqual({
       block: true,
       reason:
@@ -38,27 +86,116 @@ describe("kan-agent tool name guard", () => {
     const powershell = guard({
       toolName: "powershell",
       input: { command: "install_audit --help" },
-    });
-    expect(powershell?.block).toBe(true);
+    } as never);
+    expect((powershell as { block?: boolean }).block).toBe(true);
+  });
+
+  it("refuses a tool name on a later line of a shell script", () => {
+    const guard = firstHandler(captureHandlers(), "tool_call")!;
+    const blocked = guard({
+      toolName: "bash",
+      input: { command: "echo ok\nsys_inspect --action list_catalog" },
+    } as never) as { block?: boolean; reason?: string };
+    expect(blocked.block).toBe(true);
+    expect(blocked.reason).toContain("sys_inspect is a tool");
   });
 
   it("lets other shell commands and tools through", () => {
-    const guard = toolCallGuard();
+    const guard = firstHandler(captureHandlers(), "tool_call")!;
     expect(
-      guard({ toolName: "bash", input: { command: "echo sys_inspect" } }),
+      guard({
+        toolName: "bash",
+        input: { command: "echo sys_inspect" },
+      } as never),
     ).toBeUndefined();
     expect(
-      guard({ toolName: "bash", input: { command: "ls" } }),
+      guard({ toolName: "bash", input: { command: "ls" } } as never),
     ).toBeUndefined();
     expect(
       guard({
         toolName: "bash",
         input: { command: "teamhub message send --content 'hi'" },
-      }),
+      } as never),
     ).toBeUndefined();
     expect(
-      guard({ toolName: "read", input: { command: "sys_inspect" } }),
+      guard({ toolName: "read", input: { command: "sys_inspect" } } as never),
     ).toBeUndefined();
-    expect(guard({ toolName: "bash", input: {} })).toBeUndefined();
+    expect(guard({ toolName: "bash", input: {} } as never)).toBeUndefined();
+  });
+});
+
+describe("kan-agent tool name result fallback", () => {
+  it("rewrites a command-not-found result into a tool-call refusal", () => {
+    const fallback = firstHandler(captureHandlers(), "tool_result")!;
+    const rewritten = fallback({
+      toolName: "bash",
+      input: { command: "sys_inspect --action list_catalog" },
+      content: [
+        {
+          type: "text",
+          text: "/bin/bash: line 2: sys_inspect: command not found",
+        },
+      ],
+      details: undefined,
+      isError: true,
+    } as never) as { content: { text: string }[]; isError?: boolean };
+    expect(rewritten.isError).toBe(true);
+    expect(rewritten.content[0]?.text).toContain(
+      "sys_inspect is a tool, not a shell command",
+    );
+  });
+
+  it("leaves unrelated shell failures alone", () => {
+    const fallback = firstHandler(captureHandlers(), "tool_result")!;
+    expect(
+      fallback({
+        toolName: "bash",
+        input: { command: "sys_inspect --action list_catalog" },
+        content: [{ type: "text", text: "permission denied" }],
+        details: undefined,
+        isError: true,
+      } as never),
+    ).toBeUndefined();
+    expect(
+      fallback({
+        toolName: "bash",
+        input: { command: "ls" },
+        content: [{ type: "text", text: "ls: command not found" }],
+        details: undefined,
+        isError: true,
+      } as never),
+    ).toBeUndefined();
+  });
+});
+
+describe("kan-agent tool usage prompt", () => {
+  it("adds a usage section and guidelines to the run's system prompt", () => {
+    const prompt = firstHandler(captureHandlers(), "before_agent_start")!;
+    const systemPromptOptions: {
+      sections: Record<string, string>;
+      promptGuidelines: string[];
+    } = {
+      sections: { preamble: "## How a turn works" },
+      promptGuidelines: ["existing"],
+    };
+    prompt({
+      type: "before_agent_start",
+      messageType: "user",
+      prompt: "install go",
+      systemPrompt: "",
+      systemPromptOptions,
+    } as never);
+    expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
+      "sys_inspect with action=list_catalog",
+    );
+    expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
+      "never type their names into bash",
+    );
+    expect(systemPromptOptions.promptGuidelines).toContain("existing");
+    expect(
+      systemPromptOptions.promptGuidelines.some((line) =>
+        line.includes("call the kan-agent tools"),
+      ),
+    ).toBe(true);
   });
 });
