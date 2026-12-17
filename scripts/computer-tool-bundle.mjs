@@ -23,6 +23,7 @@ export {
   CUA_ARCHIVES,
   PI_EXTENSION_ASSETS,
   QUICKJS_TOOL_ASSETS,
+  computerToolSourceFingerprint,
   piRuntimeEntry,
 } from "../apps/computer/scripts/bundle-computer-tools.mjs";
 export { NODE_RUNTIME_RELEASES } from "./local-computer-node-distributions.mjs";

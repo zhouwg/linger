@@ -18,6 +18,7 @@ import {
   COMPUTER_TOOL_VERSIONS,
   PI_EXTENSION_ASSETS,
   QUICKJS_TOOL_ASSETS,
+  computerToolSourceFingerprint,
   nodeRuntimeEntry,
   piRuntimeEntry,
   recordSignedComputerTools,
@@ -218,5 +219,26 @@ describe("Computer tool bundle", () => {
     ).rejects.toMatchObject({
       stderr: expect.stringContaining("Invalid Computer tool manifest"),
     });
+  });
+});
+
+describe("computerToolSourceFingerprint", () => {
+  it("is stable for the same sources and tracks a kan-agent source edit", async () => {
+    const before = await computerToolSourceFingerprint();
+    const again = await computerToolSourceFingerprint();
+    expect(again).toBe(before);
+
+    const inspect = path.join(
+      process.cwd(),
+      "apps/computer/tools/kan-agent/inspect.ts",
+    );
+    const original = await readFile(inspect, "utf8");
+    try {
+      await writeFile(inspect, `${original}\n// fingerprint probe\n`);
+      const after = await computerToolSourceFingerprint();
+      expect(after).not.toBe(before);
+    } finally {
+      await writeFile(inspect, original);
+    }
   });
 });

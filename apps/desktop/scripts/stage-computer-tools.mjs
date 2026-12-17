@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   NODE_RUNTIME_RELEASES,
+  computerToolSourceFingerprint,
   stageComputerToolBundle,
   validatedComputerToolBundle,
 } from "../../../scripts/computer-tool-bundle.mjs";
@@ -40,15 +41,18 @@ export const stageDesktopComputerTools = async (
   // One target at a time: the darwin targets share one cached Cua archive.
   for (const target of targets) {
     const bundle = computerToolsDirectory(target, dist);
-    // A source build keeps tools that still match the frozen manifest and the
-    // pinned Node.js, recorded beside them, so `pnpm start` needs no download;
-    // release builds start from an empty dist/.
-    const node = JSON.stringify(
-      useSharedNode ? { shared: true } : (nodeReleases[target] ?? null),
-    );
+    // A source build keeps tools that still match the frozen manifest, the
+    // pinned Node.js and the checkout's tool sources, recorded beside them, so
+    // `pnpm start` needs no download; release builds start from an empty dist/.
+    // A source edit must invalidate the cache, or a self-consistent stale
+    // bundle is kept and the daemon never sees it.
+    const pin = JSON.stringify({
+      node: useSharedNode ? { shared: true } : (nodeReleases[target] ?? null),
+      source: await computerToolSourceFingerprint(),
+    });
     const pinned = `${bundle}.node.json`;
     const kept =
-      (await readFile(pinned, "utf8").catch(() => null)) === node &&
+      (await readFile(pinned, "utf8").catch(() => null)) === pin &&
       (await validate(bundle, target).catch(() => null));
     if (kept) {
       console.log(`Computer tools for ${target}: ${kept.length} files, kept`);
@@ -63,7 +67,7 @@ export const stageDesktopComputerTools = async (
       // LINGER_TOOLS_NODE_PATH pointing to the shared infra/node binary.
       await rm(path.join(bundle, "runtime"), { recursive: true, force: true });
     }
-    await writeFile(pinned, node);
+    await writeFile(pinned, pin);
     console.log(
       `Computer tools for ${target}: ${entries.length} files${useSharedNode ? " (shared Node 26)" : ""}`,
     );

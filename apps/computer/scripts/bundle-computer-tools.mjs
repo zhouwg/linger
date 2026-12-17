@@ -58,6 +58,39 @@ const piExtensionFiles = [
 export const PI_EXTENSION_ASSETS = Object.freeze(
   piExtensionFiles.map((name) => `extensions/${name}`),
 );
+
+/**
+ * Fingerprint of the tool sources this bundle copies from the checkout: the Pi
+ * extension files and everything under tools/kan-agent. The staging cache keeps
+ * a bundle whose internal manifest is self-consistent, so without this a source
+ * edit never reaches the daemon until someone wipes dist by hand.
+ */
+export async function computerToolSourceFingerprint() {
+  const hash = createHash("sha256");
+  const walk = async (relative) => {
+    const entries = await readdir(path.join(computerRoot, relative));
+    for (const entry of entries.sort()) {
+      const name = path.posix.join(relative, entry);
+      const info = await lstat(path.join(computerRoot, name));
+      if (info.isDirectory()) await walk(name);
+      else if (info.isFile()) {
+        hash.update(name);
+        hash.update("\0");
+        hash.update(await readFile(path.join(computerRoot, name)));
+        hash.update("\0");
+      }
+    }
+  };
+  for (const filename of piExtensionFiles) {
+    const name = path.posix.join("tools", filename);
+    hash.update(name);
+    hash.update("\0");
+    hash.update(await readFile(path.join(computerRoot, name)));
+    hash.update("\0");
+  }
+  await walk("tools/kan-agent");
+  return hash.digest("hex");
+}
 // Pinned Cua desktop drivers per release target. Windows drives the signed-in
 // desktop through the standalone driver; it needs no app bundle or SDK.
 const cuaArchive = (name, sha256, entry, required) =>

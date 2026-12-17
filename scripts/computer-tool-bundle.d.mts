@@ -8,6 +8,7 @@ export const NODE_RUNTIME_RELEASES: Readonly<
 >;
 export function nodeRuntimeEntry(target: string): string;
 export function piRuntimeEntry(target: string): string;
+export function computerToolSourceFingerprint(): Promise<string>;
 export function validatedComputerToolBundle(
   bundle: string,
   target: string,
