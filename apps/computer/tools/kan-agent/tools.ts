@@ -11,6 +11,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { ComponentCatalog } from "./catalog.ts";
 import { atomicDeployBinary, systemRollback } from "./deploy.ts";
+import { checkEnv, readLog } from "./inspect.ts";
 import { installAuditBinary, repoFetchBinary } from "./pipeline-binary.ts";
 import { resolveKanPaths } from "./root.ts";
 import { GenerationStore } from "./store.ts";
@@ -340,6 +341,20 @@ export function createKanAgentTools(): ToolDefinition[] {
         "Read-only inspection of system environment, shared-library deps, toolchain, kernel logs, persisted build/audit logs, the official component catalog, and generation history. Use action=list_catalog to list installable components and their source_type before installing; there is no catalog_lookup action.",
       parameters: sysInspectParams,
       async execute(_toolCallId, params: SysInspectParams) {
+        if (params.action === "check_env") {
+          const outcome = await checkEnv(paths);
+          return {
+            content: [{ type: "text", text: outcome.text }],
+            details: outcome.details,
+          };
+        }
+        if (params.action === "read_log") {
+          const outcome = await readLog(paths, params.target);
+          return {
+            content: [{ type: "text", text: outcome.text }],
+            details: outcome.details,
+          };
+        }
         if (params.action === "list_catalog") {
           return {
             content: [
