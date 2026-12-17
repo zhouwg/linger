@@ -201,10 +201,20 @@ func (s *Service) Send(
 		return Result{}, err
 	}
 	// A small model may pass this Room's own id to --thread. That names the
-	// Room itself, so the reply belongs in the Room, not in a Thread.
+	// Room itself, so the reply belongs in the Room, not in a Thread. A
+	// Message id there means "reply to that Message", which is the Room's
+	// reply source rather than a Thread to post into.
 	target := normalized.target
-	if target.kind == "thread" && authorization.RoomID != "" && target.id == authorization.RoomID {
-		target = inboxTarget{kind: "room", id: target.id, raw: "room:" + target.id}
+	if target.kind == "thread" && authorization.RoomID != "" {
+		switch {
+		case target.id == authorization.RoomID:
+			target = inboxTarget{kind: "room", id: target.id, raw: "room:" + target.id}
+		case strings.HasPrefix(target.id, "message_"):
+			if normalized.sourceMessageID == "" {
+				normalized.sourceMessageID = target.id
+			}
+			target = inboxTarget{kind: "room", id: authorization.RoomID, raw: "room:" + authorization.RoomID}
+		}
 	}
 	resolved, err := resolveTarget(ctx, queries, authorization, target)
 	if err != nil {

@@ -80,6 +80,7 @@ func TestServicePostgreSQLBehavior(t *testing.T) {
 	t.Run("Room writes require the caller's matching Room Context", func(t *testing.T) {
 		fixture.assertRoomContextRequired(t, ctx)
 		fixture.assertRoomIdPassedAsThread(t, ctx)
+		fixture.assertMessageIdPassedAsThread(t, ctx)
 	})
 	t.Run("expired credential and inactive Agent fail closed", func(t *testing.T) {
 		fixture.assertCredentialLifecycle(t, ctx)
@@ -1290,6 +1291,41 @@ func (fixture *sendMessagePostgresFixture) assertRoomIdPassedAsThread(t *testing
 	}
 	if roomID != fixture.mainRoomID {
 		t.Fatalf("Room id as --thread landed in %q want %q", roomID, fixture.mainRoomID)
+	}
+}
+
+// A Message id passed as --thread means "reply to that Message": the reply
+// belongs in the Room with that Message as its source, not in an unknown Thread.
+func (fixture *sendMessagePostgresFixture) assertMessageIdPassedAsThread(t *testing.T, ctx context.Context) {
+	t.Helper()
+	input := fixture.newInput(
+		"message-id-as-thread", "thread:"+fixture.threadRootMessageID,
+		[]PreparedSegment{{Type: "text", Content: "reply to that Message"}},
+	)
+	result, err := fixture.service.Send(fixture.roomScope(ctx), fixture.metaContext.token, input)
+	if err != nil || !result.Accepted || result.Replay {
+		t.Fatalf("Message id as --thread result=%+v error=%v", result, err)
+	}
+	if result.InboxID != "room:"+fixture.mainRoomID {
+		t.Fatalf("Message id as --thread inbox=%q want %q", result.InboxID, "room:"+fixture.mainRoomID)
+	}
+	var roomID string
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT room_id FROM messages WHERE id=$1
+	`, result.MessageID).Scan(&roomID); err != nil {
+		t.Fatalf("read Message id as --thread message: %v", err)
+	}
+	if roomID != fixture.mainRoomID {
+		t.Fatalf("Message id as --thread landed in %q want %q", roomID, fixture.mainRoomID)
+	}
+	var replyTo *string
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT reply_to_message_id FROM messages WHERE id=$1
+	`, result.MessageID).Scan(&replyTo); err != nil {
+		t.Fatalf("read Message id as --thread reply source: %v", err)
+	}
+	if replyTo == nil || *replyTo != fixture.threadRootMessageID {
+		t.Fatalf("Message id as --thread reply source=%v want %q", replyTo, fixture.threadRootMessageID)
 	}
 }
 
