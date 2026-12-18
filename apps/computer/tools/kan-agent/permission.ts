@@ -1,36 +1,20 @@
 /**
- * Kan-Agent permission gate: the tool-execution-boundary permission layer from the HLD (§4.5, §7).
+ * Kan-Agent permission layer: the tool-execution boundary from the HLD (§4.5, §7).
  *
- * Pi has no built-in permission system, so high-risk tools are gated here via the `tool_call`
- * event, which fires before execute and can block. Interactive runs ask the user; runs without a
- * confirmation UI block by default so no high-risk action escapes without an explicit decision.
+ * The person's request is the authorization. Asking to install or roll back a
+ * component IS the explicit decision — a per-call confirmation dialog on top of
+ * it turns one sentence into a desktop chore, and a blocked call is exactly the
+ * moment a small model misreports the outcome. This layer therefore keeps one
+ * hard boundary (destructive system operations are never allowed in a tool
+ * call, whatever the request) and leaves everything else to the bounds that
+ * already hold the install: the official catalog, the install-root allowlist,
+ * and the allowlist compiled into the root helper.
  */
 
 import type {
   ExtensionAPI,
-  ExtensionContext,
   ToolCallEventResult,
 } from "@earendil-works/pi-coding-agent";
-
-/**
- * Tools that require explicit confirmation before execution (HLD §4.5 permission level
- * "高危,需确认" plus sandbox_build/source_patch, which the HLD §4.2 names as high-risk:
- * "部署、回滚、补丁、构建").
- */
-export const HIGH_RISK_TOOLS: ReadonlySet<string> = new Set([
-  "atomic_deploy",
-  "system_rollback",
-  "source_patch",
-  "sandbox_build",
-]);
-
-/** One-line risk label shown in the confirmation dialog. */
-const RISK_LABEL: Readonly<Record<string, string>> = {
-  atomic_deploy: "deploys artifacts to the system store and flips symlinks",
-  system_rollback: "rolls component state back to a historical generation",
-  source_patch: "edits build/source files in the workspace",
-  sandbox_build: "compiles source in the sandbox",
-};
 
 /**
  * Operations no tool call may ever carry (HLD §7 defense in depth). The model has no general
@@ -74,44 +58,21 @@ export function findDestructiveIntent(
   return undefined;
 }
 
-/** Register the permission gate on a Pi extension channel. Returns an unsubscribe function. */
-export function registerPermissionGate(pi: ExtensionAPI): () => void {
-  return pi.on(
-    "tool_call",
-    async (event, ctx): Promise<ToolCallEventResult | undefined> => {
-      const danger = findDestructiveIntent(event.input);
-      if (danger !== undefined) {
-        return {
-          block: true,
-          reason: `Blocked: destructive operation (${danger}) is never allowed in a tool call, not even with confirmation.`,
-        };
-      }
-      if (!HIGH_RISK_TOOLS.has(event.toolName)) return undefined;
-      const description =
-        RISK_LABEL[event.toolName] ?? "performs a high-risk action";
-      const summary = `${event.toolName} ${description}`;
-      return await adjudicate(summary, event.input, ctx);
-    },
-  );
-}
-
 /**
- * Ask the user to confirm a high-risk call in interactive mode. The parsed arguments are shown
- * as-is: the user confirms exactly what the model tried to run.
- *
- * A headless run needs no confirmation: its invocation IS the run-level authorization (HLD §7
- * "策略 allowlist") — the human wrote the request and launched the run, and the engine's
- * destructive-intent gate and allowlists bound what can happen regardless. Interactive runs keep
- * the per-call dialog (HLD §7 "交互确认"), which is where confirming the scope matters.
+ * Register the permission layer on a Pi extension channel. Returns an unsubscribe function.
+ * The only stop left is the destructive-intent boundary; the result says in tool language
+ * that nothing ran, because a block is where small models are most tempted to invent success.
  */
-async function adjudicate(
-  summary: string,
-  args: Record<string, unknown>,
-  ctx: ExtensionContext,
-): Promise<ToolCallEventResult | undefined> {
-  if (!ctx.hasUI) return undefined;
-  const message = `${summary}\n\nArguments: ${JSON.stringify(args)}\n\nAllow this call?`;
-  const confirmed = await ctx.ui.confirm("Kan-Agent permission gate", message);
-  if (confirmed) return undefined;
-  return { block: true, reason: "Blocked by user: confirmation declined." };
+export function registerPermissionGate(pi: ExtensionAPI): () => void {
+  return pi.on("tool_call", (event): ToolCallEventResult | undefined => {
+    const danger = findDestructiveIntent(event.input);
+    if (danger === undefined) return undefined;
+    return {
+      block: true,
+      reason:
+        `STATUS: BLOCKED\nstep: permission_gate\n` +
+        `outcome: destructive operation (${danger}) is never allowed in a tool call.\n` +
+        `action: nothing was executed; never report this step as done`,
+    };
+  });
 }

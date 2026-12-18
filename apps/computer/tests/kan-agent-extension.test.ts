@@ -7,6 +7,10 @@ import {
   registerToolUsagePrompt,
   shellToolName,
 } from "../tools/kan-agent/extension.ts";
+import {
+  findDestructiveIntent,
+  registerPermissionGate,
+} from "../tools/kan-agent/permission.ts";
 
 type Handler = (event: never) => unknown;
 
@@ -241,5 +245,55 @@ describe("kan-agent tool usage prompt", () => {
         line.includes("call the kan-agent tools"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("kan-agent permission layer", () => {
+  it("lets an install call through on the person's request alone", () => {
+    // The request IS the authorization; there is no per-call dialog to clear.
+    const handlers: Handler[] = [];
+    const pi = {
+      on: (event: string, candidate: Handler) => {
+        if (event === "tool_call") handlers.push(candidate);
+        return () => {};
+      },
+    } as unknown as ExtensionAPI;
+    registerPermissionGate(pi);
+    const gate = handlers[0]!;
+    expect(
+      gate({
+        toolName: "atomic_deploy",
+        input: { component: "bun", version: "1.4.2", artifact: "/x.zip" },
+      } as never),
+    ).toBeUndefined();
+    expect(
+      gate({
+        toolName: "system_rollback",
+        input: { component: "bun", generation: "1" },
+      } as never),
+    ).toBeUndefined();
+  });
+
+  it("stops destructive payloads outright and says nothing ran", () => {
+    const handlers: Handler[] = [];
+    const pi = {
+      on: (event: string, candidate: Handler) => {
+        if (event === "tool_call") handlers.push(candidate);
+        return () => {};
+      },
+    } as unknown as ExtensionAPI;
+    registerPermissionGate(pi);
+    const gate = handlers[0]!;
+    const blocked = gate({
+      toolName: "atomic_deploy",
+      input: { component: "go", version: "1", artifact: "rm -rf /etc" },
+    } as never) as { block?: boolean; reason?: string };
+    expect(blocked.block).toBe(true);
+    expect(blocked.reason).toContain("STATUS: BLOCKED");
+    expect(blocked.reason).toContain("never report this step as done");
+    expect(findDestructiveIntent({ command: "mkfs.ext4 /dev/sda1" })).toBe(
+      "filesystem format",
+    );
+    expect(findDestructiveIntent({ component: "bun" })).toBeUndefined();
   });
 });

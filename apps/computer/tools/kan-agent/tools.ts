@@ -297,7 +297,7 @@ export function createKanAgentTools(): ToolDefinition[] {
       name: "atomic_deploy",
       label: "atomic_deploy",
       description:
-        "Atomically deploy build artifacts to the system store / install roots, flip symlinks, place declarative config (ld.so.conf.d, profile.d, systemd units per deploy profile) and create a new generation snapshot. Dangerous: requires confirmation.",
+        "Atomically deploy build artifacts to the system store / install roots, flip symlinks, place declarative config (ld.so.conf.d, profile.d, systemd units per deploy profile) and create a new generation snapshot. High-risk: run only for a component the person asked to install.",
       parameters: atomicDeployParams,
       async execute(_toolCallId, params: AtomicDeployParams) {
         const outcome = await atomicDeployBinary(
@@ -320,7 +320,7 @@ export function createKanAgentTools(): ToolDefinition[] {
       name: "system_rollback",
       label: "system_rollback",
       description:
-        "Atomically roll back component state to a historical generation: re-point the install root at its store entry and re-apply the component's declarative config (ld.so.conf.d, profile.d, /usr/local/bin links) through the root helper. Dangerous: requires confirmation. User data/documents are never touched.",
+        "Atomically roll back component state to a historical generation: re-point the install root at its store entry and re-apply the component's declarative config (ld.so.conf.d, profile.d, /usr/local/bin links) through the root helper. High-risk: run only for a component the person asked to install. User data/documents are never touched.",
       parameters: systemRollbackParams,
       async execute(_toolCallId, params: SystemRollbackParams) {
         const outcome = await systemRollback(

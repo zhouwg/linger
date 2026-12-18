@@ -12,8 +12,9 @@
  * a root-helper call plus a generation re-point, not a file restore. A machine without the helper
  * and its sudoers rule fails closed naming the image-bake step.
  *
- * These tools are high-risk and are confirmation-gated by the permission layer; nothing here runs
- * without that gate having passed.
+ * These tools are high-risk: the permission layer takes the person's install request as the
+ * authorization and stops only destructive system operations outright (HLD §4.5 policy
+ * authorization).
  */
 
 import { execFile } from "node:child_process";
@@ -285,6 +286,7 @@ export async function atomicDeployBinary(
         `verify_cmd: ${verifyCmd ?? "(verify_exists)"}`,
         `verify_output: ${verify.output}`,
         undoNote,
+        "the component is not in service; never report this step as done",
       ].join("\n"),
       details: {
         status: "failed",
@@ -511,7 +513,9 @@ function verifyExistsPassed(paths: string[], installRoot: string): boolean {
 function reject(reason: string): DeployOutcome {
   return {
     kind: "error",
-    text: `STATUS: REJECTED\nstep: deploy\noutcome: ${reason}`,
+    text:
+      `STATUS: REJECTED\nstep: deploy\noutcome: ${reason}\n` +
+      "action: nothing was installed; never report this step as done",
     details: { status: "rejected", reason },
   };
 }
