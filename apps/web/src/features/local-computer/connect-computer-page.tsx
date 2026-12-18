@@ -24,6 +24,7 @@ import { RichMessage, useT } from "@/i18n/use-translation";
 
 import { computerSetupMessages } from "./computer-setup.messages";
 import { computersMessages } from "./computers.messages";
+import { useCliInstallAvailable } from "./desktop-computer";
 import { publishLocalComputerEnrollment } from "./local-computer-enrollment-events";
 
 const PKCE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -106,6 +107,7 @@ export function ConnectComputerPage({
   const switchAccount = useLogout({
     returnTo: `${location.pathname}${location.search}`,
   });
+  const cliInstallAvailable = useCliInstallAvailable();
 
   const confirmReplacement = () => {
     if (!request) return;
@@ -123,7 +125,7 @@ export function ConnectComputerPage({
     navigateToCallback(callback.toString());
   };
 
-  if (!request) {
+  if (!request || !cliInstallAvailable) {
     return <InvalidConnectionRequest />;
   }
 

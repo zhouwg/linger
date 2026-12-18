@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { useDesktopLocalWorkspaceState } from "@/app/desktop-shell";
 import { translate } from "@/i18n/language";
 
 import { computersMessages } from "./computers.messages";
@@ -35,7 +34,10 @@ const desktopComputerApi = (): DesktopComputerApi | undefined =>
  * flash). Browsers and desktop windows pointed at a remote server return true.
  */
 export function useCliInstallAvailable(): boolean {
-  return useDesktopLocalWorkspaceState() === "remote";
+  // This release ships no downloadable CLI Computer release at all (the
+  // /install/ route is not served), so every CLI install and enrollment entry
+  // point stays hidden: only the built-in local Computer connects.
+  return false;
 }
 
 export interface DesktopComputer {

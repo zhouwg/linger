@@ -14,6 +14,18 @@ import { browserRoomMessageOutbox } from "@/features/rooms/chat/room-message-out
 
 import { ConnectComputerPage } from "./connect-computer-page";
 
+// The release hardwires useCliInstallAvailable to false (no /install/ payload
+// is served). These tests exercise the enrollment machinery behind the page,
+// so they run the workspace-based gating upstream ships instead of the
+// hardwired switch; the hardwired switch is pinned in desktop-computer.test.ts.
+vi.mock("./desktop-computer", async (importOriginal) => {
+  const { useDesktopLocalWorkspaceState } = await import("@/app/desktop-shell");
+  return {
+    ...(await importOriginal<typeof import("./desktop-computer")>()),
+    useCliInstallAvailable: () => useDesktopLocalWorkspaceState() === "remote",
+  };
+});
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("ConnectComputerPage", () => {

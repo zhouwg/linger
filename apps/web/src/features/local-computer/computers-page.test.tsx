@@ -34,6 +34,18 @@ import {
 } from "./local-computer-queries";
 import { publishLocalComputerEnrollment } from "./local-computer-enrollment-events";
 
+// The release hardwires useCliInstallAvailable to false (no /install/ payload
+// is served). These tests exercise the CLI-install machinery, so they run the
+// workspace-based gating upstream ships instead of the hardwired switch; the
+// hardwired switch is pinned in desktop-computer.test.ts.
+vi.mock("./desktop-computer", async (importOriginal) => {
+  const { useDesktopLocalWorkspaceState } = await import("@/app/desktop-shell");
+  return {
+    ...(await importOriginal<typeof import("./desktop-computer")>()),
+    useCliInstallAvailable: () => useDesktopLocalWorkspaceState() === "remote",
+  };
+});
+
 describe("ComputersPage", () => {
   it("links a Computer to its Local models page without reading its models", async () => {
     const runtime = await authenticatedFixture();

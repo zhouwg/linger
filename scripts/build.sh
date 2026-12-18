@@ -298,14 +298,10 @@ load_env() {
 load_env "${REPO_ROOT}/scripts/local-defaults.env"
 load_env "${REPO_ROOT}/.env"
 
-# Node Services resolves a relative COMPUTER_RELEASE_DIR against a root the
-# release tree computes differently (src/paths.ts); pin it to the checkout.
-case "${COMPUTER_RELEASE_DIR:-}" in
-    /*) ;;
-    "") COMPUTER_RELEASE_DIR="${REPO_ROOT}/.linger-runtime/computer-release" ;;
-    *) COMPUTER_RELEASE_DIR="${REPO_ROOT}/${COMPUTER_RELEASE_DIR}" ;;
-esac
-export COMPUTER_RELEASE_DIR
+# The Computer install payload stays local: without COMPUTER_RELEASE_DIR,
+# Node Services serves no /install/ route (this release connects only this
+# machine). Cleared after the env files so no config can re-enable the route.
+unset COMPUTER_RELEASE_DIR
 
 PID_FILE="${REPO_ROOT}/.linger-runtime/stack.pids"
 PIDS=()
@@ -449,7 +445,6 @@ export LINGER_WEB_ROOT="${LINGER_WEB_ROOT:-${TREE_DIR}/web/dist}"
 # Voice stays out of this release (no livekit/ffmpeg payload); an explicit
 # NODE_SERVICES_ROLES re-enables it once the voice runtime ships again.
 export NODE_SERVICES_ROLES="${NODE_SERVICES_ROLES:-memory,llm-wiki,agent,document}"
-export COMPUTER_RELEASE_DIR="${COMPUTER_RELEASE_DIR:-${TREE_DIR}/computer-release}"
 
 load_env() {
     local file="$1"
@@ -460,6 +455,11 @@ load_env() {
     set +a
 }
 load_env "${TREE_DIR}/config/linger.env"
+# The Computer install payload stays local (connect-local-computer.mjs reads
+# it from the tree): without COMPUTER_RELEASE_DIR, Node Services serves no
+# /install/ route and no other machine can connect. Cleared after linger.env
+# so no config can re-enable the route.
+unset COMPUTER_RELEASE_DIR
 
 STATE_DIR="${LINGER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/linger}"
 mkdir -p "${STATE_DIR}"
@@ -564,8 +564,9 @@ fi
 # Connect this machine's Local Computer: install it from computer-release/,
 # pair it with this stack, and start it. This stands in for onboarding's first
 # two steps (curl|bash install + command-line login), so a first run lands the
-# user in the product with the computer connected. Failure is never fatal: the
-# web UI's Connect-your-computer flow still works.
+# user in the product with the computer connected. Failure is never fatal:
+# rerun connect-local-computer.mjs to retry. No other machine can connect —
+# this release serves no /install/ payload.
 if [ -f "${TREE_DIR}/connect-local-computer.mjs" ]; then
     log "connecting this computer"
     if command -v curl >/dev/null 2>&1; then
@@ -577,7 +578,7 @@ if [ -f "${TREE_DIR}/connect-local-computer.mjs" ]; then
     LINGER_STATE_DIR="${STATE_DIR}" \
         TEAMHUB_BASE_URL="${TEAMHUB_BASE_URL:-http://127.0.0.1:8080}" \
         node "${TREE_DIR}/connect-local-computer.mjs" \
-        || log "could not connect this computer; connect it from the web UI"
+        || log "could not connect this computer; rerun ${TREE_DIR}/connect-local-computer.mjs"
 fi
 
 mkdir -p "$(dirname "${PID_FILE}")"
@@ -1130,7 +1131,9 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
                (models are never bundled; too big for the image)
   services/    Node Services bundles + production externals (no voice)
   web/         static Web bundle + bundled static host
-  computer-release/  /install payload (daemon + computer tools; no pinned Node)
+  computer-release/  this machine's Local Computer install payload (daemon +
+               computer tools; no pinned Node), read only by
+               connect-local-computer.mjs — never served over HTTP
   root-helper/   kan-root-helper binary + install-kan-root-helper.sh, the
                image bake's root-side step: as root, run
                ./root-helper/install-kan-root-helper.sh --user <desktop-user>
@@ -1353,15 +1356,15 @@ stop_stack_processes() {
     log "stack stopped"
 }
 
-# stop_local_computer stops the Computer daemon the /install route enrolled
-# for this stack's web origin. The CLI takes the installation's name, so
-# match the web-origin each installation recorded instead of guessing it.
-# Loaded local models and voice sidecars stop with it, as the Desktop does
-# on quit.
+# stop_local_computer stops the Computer daemon connect-local-computer.mjs
+# installed for this stack's web origin. The CLI takes the installation's
+# name, so match the web-origin each installation recorded instead of
+# guessing it. Loaded local models and voice sidecars stop with it, as the
+# Desktop does on quit.
 # start_local_computer starts the local Computer daemon stop_local_computer
-# stops: the one the /install route enrolled for this web origin. Starting an
-# already-running daemon is a no-op, and a missing one is left to the web UI's
-# Connect-your-computer flow.
+# stops: the one connect-local-computer.mjs installed for this web origin.
+# Starting an already-running daemon is a no-op, and a missing one is left to
+# connect-local-computer.mjs (this release serves no /install/ route).
 start_local_computer() {
     local root cli found=0
     for root in "${HOME}/.local/share/linger/computers"/*; do
@@ -1562,7 +1565,8 @@ Release tree (out/package/Linger-<version>-for-kanlinux, built by package):
                   Settings › Models at one anywhere on this machine
   services/       Node Services bundles + production externals (no voice)
   web/            static Web bundle + bundled static host
-  computer-release/   /install payload for Connect-your-computer
+  computer-release/   this machine's Local Computer install payload
+                  (connect-local-computer.mjs only; never served over HTTP)
   config/         VERSION, notes, optional linger.env
   LICENSE, NOTICE, LICENSE.llama.cpp, linger.png
                   Linger's license/notices, the llama.cpp runtime's license,

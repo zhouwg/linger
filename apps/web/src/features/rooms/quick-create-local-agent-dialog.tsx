@@ -153,7 +153,9 @@ export function QuickCreateLocalAgentDialog({
     !computers.error && !connection && Boolean(desktop) && !desktopComputer;
   const setupOpen =
     !computers.error &&
-    (Boolean(connection) || desktopSetupOpen || !selectableComputers.length);
+    (Boolean(connection) ||
+      desktopSetupOpen ||
+      (cliInstallAvailable && !selectableComputers.length));
   const connectedComputer = connection
     ? selectableComputers.find(
         (computer) =>

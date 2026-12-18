@@ -683,7 +683,6 @@ ${scripts[name].replace(/^node scripts\/with-local-env\.mjs -- sh -c '(.*)'$/s, 
     expect(Object.keys(defaults).sort()).toEqual([
       "AGENT_HOME",
       "AGENT_RUNNER_PUBLIC_GATEWAY_URL",
-      "COMPUTER_RELEASE_DIR",
       "LINGER_SECRET_SEED",
       "TEAMHUB_DATABASE_URL",
       "TEAMHUB_SECRET_ENCRYPTION_KEY",

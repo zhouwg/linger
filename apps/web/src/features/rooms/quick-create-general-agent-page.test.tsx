@@ -56,6 +56,25 @@ const LOCAL_SCOPE = `tenant-northstar:local:${JSON.stringify([
 const AGENTS = "/v0/tenants/{tenantId}/agents";
 const DIRECT_ROOMS = "/v0/tenants/{tenantId}/direct-rooms";
 
+// The release hardwires useCliInstallAvailable to false (no /install/ payload
+// is served). These tests exercise the CLI-install machinery, so they run the
+// workspace-based gating upstream ships instead of the hardwired switch; the
+// hardwired switch is pinned in desktop-computer.test.ts.
+vi.mock(
+  "@/features/local-computer/desktop-computer",
+  async (importOriginal) => {
+    const { useDesktopLocalWorkspaceState } =
+      await import("@/app/desktop-shell");
+    return {
+      ...(await importOriginal<
+        typeof import("@/features/local-computer/desktop-computer")
+      >()),
+      useCliInstallAvailable: () =>
+        useDesktopLocalWorkspaceState() === "remote",
+    };
+  },
+);
+
 beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.useRealTimers());
 
