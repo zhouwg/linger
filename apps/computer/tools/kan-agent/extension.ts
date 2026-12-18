@@ -127,7 +127,7 @@ repo_fetch, install_audit, source_patch, sandbox_build, atomic_deploy, system_ro
 - Environment or toolchain: sys_inspect action=check_env.
 - Kernel messages or build/audit logs: sys_inspect action=read_log (target=kernel or a log name; omit target to list logs).
 - Undo a bad deploy: system_rollback.
-- An install request is finished only when these tools ran in this turn: repo_fetch -> install_audit -> atomic_deploy (or system_rollback to undo). A reply promising to install is never the end of the turn — call the first tool right after any short acknowledgment and report each tool's STATUS line.
+- For "install <component>": run exactly this, starting now — repo_fetch (component, and the catalog's default_version; never ask which version to install) -> install_audit -> atomic_deploy (same component and version). "system_rollback" is the undo. An install request is finished only when these tools ran in this turn; a reply promising to install, or asking a question the catalog already answers, is never the end of the turn.
 - Never answer from guesswork when one of these tools can report it.
 These are tools, not shell commands. Call them as tools; never type their names into bash.`;
 
