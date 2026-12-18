@@ -342,13 +342,15 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 #### Docs
 
-| Document                              | Link                                                                        |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| Kan-Agent High Level Design (Chinese) | [HIGH_LEVEL_DESIGN.zh-CN.md](docs/HIGH_LEVEL_DESIGN.zh-CN.md)               |
-| Kan-Agent High Level Design (English) | [HIGH_LEVEL_DESIGN.md](docs/HIGH_LEVEL_DESIGN.md)                           |
-| Kan-Agent Tool Schema                 | [TOOL_SCHEMA.json](docs/TOOL_SCHEMA.json)                                   |
-| LINGER_INTEGRATION_0.3.5 (Chinese)    | [LINGER_INTEGRATION_0.3.5.zh-CN.md](docs/LINGER_INTEGRATION_0.3.5.zh-CN.md) |
-| LINGER_INTEGRATION_0.3.5 (English)    | [LINGER_INTEGRATION_0.3.5.md](docs/LINGER_INTEGRATION_0.3.5.md)             |
+| Document                              | Link                                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Kan-Agent High Level Design (Chinese) | [HIGH_LEVEL_DESIGN.zh-CN.md](docs/HIGH_LEVEL_DESIGN.zh-CN.md)                                                                         |
+| Kan-Agent High Level Design (English) | [HIGH_LEVEL_DESIGN.md](docs/HIGH_LEVEL_DESIGN.md)                                                                                     |
+| Kan-Agent Tool Schema                 | [TOOL_SCHEMA.json](docs/TOOL_SCHEMA.json)                                                                                             |
+| Binary install without root (Chinese) | [0006-a-narrow-root-helper-places-installed-components.zh-CN.md](docs/0006-a-narrow-root-helper-places-installed-components.zh-CN.md) |
+| Binary install without root (English) | [0006-a-narrow-root-helper-places-installed-components.md](docs/0006-a-narrow-root-helper-places-installed-components.md)             |
+| LINGER_INTEGRATION_0.3.5 (Chinese)    | [LINGER_INTEGRATION_0.3.5.zh-CN.md](docs/LINGER_INTEGRATION_0.3.5.zh-CN.md)                                                           |
+| LINGER_INTEGRATION_0.3.5 (English)    | [LINGER_INTEGRATION_0.3.5.md](docs/LINGER_INTEGRATION_0.3.5.md)                                                                       |
 
 #### Build from source
 
@@ -358,17 +360,47 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 我们已经得到上游许可,可以随意裁减,定制,并可以独立创建自己的分支进行定制开发, 只需要在镜像中保持上游品牌与logo.
 
+构建分两层,别混用: `build` 产出开发树 `out/linger/` 与 Computer release,`package`
+再把它们组装成可搬运的发行树 `out/package/Linger-<version>-for-kanlinux/`。Kan-Agent
+的工具在 `apps/computer/tools/kan-agent/`,经 Computer release 进入运行时,所以改完工具
+要重新 `build` + `package`,再启动发行树才看得到效果——直接跑开发树不会带上它们。
+
 ```
-./scripts/build.sh build  (构建)
+./scripts/build.sh preflight    (检查宿主依赖: Node, pnpm, Go, PostgreSQL 17+pgvector)
 
-./scripts/build.sh run (启动linger-for-kanlinux, 启动后通过浏览器访问http://127.0.0.1:3000)
+./scripts/build.sh build        (构建: preflight + pnpm install + 编译 + Computer release + out/linger/)
 
-./scripts/build.sh stop (停止linger-for-kanlinux)
+./scripts/build.sh package      (生成发行树 out/package/Linger-<version>-for-kanlinux 及其 tarball)
 
-./scripts/build.sh clean    (清理构建产物)
+./scripts/build.sh package_run  (确保本地数据库后启动该发行树, 并拉起桌面 GUI)
 
-./scripts/build.sh package  (生成发行包)
+./scripts/build.sh package_stop (停止 package_run 启动的发行树与本地数据库)
+
+./scripts/build.sh run          (确保本地数据库后启动 out/linger 开发树)
+
+./scripts/build.sh stop         (停止 run 启动的栈与本地数据库)
+
+./scripts/build.sh clean        (清理 out/)
 ```
+
+发行树也可以手工跑完整流程,与镜像烘焙后的 `/opt/linger` 一致。首跑必须过一次
+`deploy.sh`: `linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,
+没有就报错退出。
+
+```
+cd out/package/Linger-<version>-for-kanlinux
+
+./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
+
+./linger
+
+./linger-stop.sh
+```
+
+`deploy.sh` 写 `config/linger.env` 并准备好它指向的 PostgreSQL;文件已存在则保留,删掉才会重写。
+`./linger` 拉起 `linger-launcher.sh` 与桌面 GUI,浏览器访问 http://localhost:3000 ;
+关掉 GUI 会自己跑 `linger-stop.sh` 收工。`cleanup.sh` 清掉本机 `$HOME` 下的 Linger
+状态(含 `~/.local/pgsql`),让下一次 `deploy.sh` 从干净状态开始。
 
 `./scripts/build.sh package` also stages the bundled llama.cpp tools into the
 release tree's `bin/`, sourced from a local [ggml-hexagon](https://github.com/kan-linux/ggml-hexagon)
@@ -380,7 +412,6 @@ resulting package is self-contained: `bin/llama-server` (the managed
 runtime), `bin/llama-cli`, `bin/llama-completion` and `bin/llama-bench` run
 with no library path and load only the bundled
 `libggml*`/`libllama*`/`libmtmd`/`libvulkan` beside them.
-
 
 #### Branches
 
@@ -404,15 +435,15 @@ with no library path and load only the bundled
 
 - kan-agent
 
-  https://github.com/kan-linux/kan-agent/tree/kan-agent,  the default branch, GUI path
+  https://github.com/kan-linux/kan-agent/tree/kan-agent, the default branch, GUI path
 
 #### How to carefully manage branches manually: One Local Repo with Two Remote GitHub Repositories
 
-| remote 名字 | 目标仓库               | 归属          | 定位                                                          | 常规交互                                                                                      |
-| ----------- | ---------------------- | ------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `upstream`  | simplexai-labs公开仓库 | simplexai-lab | 原始上游，唯一的源码源头                                      | 只 `fetch` / 偶尔 `pull`，**不 push**                                                         |
-| `linger`    | 个人公开仓库      | 个人github账号     | 用于个人向上游提交PR                          | 本地 `main` 同步完成后 `git push linger main` |
-| `kan-agent` | Kan-Linux私有仓库      | kan-linux     | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库                                                |
+| remote 名字 | 目标仓库               | 归属           | 定位                                 | 常规交互                                       |
+| ----------- | ---------------------- | -------------- | ------------------------------------ | ---------------------------------------------- |
+| `upstream`  | simplexai-labs公开仓库 | simplexai-lab  | 原始上游，唯一的源码源头             | 只 `fetch` / 偶尔 `pull`，**不 push**          |
+| `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `main` 同步完成后 `git push linger main`  |
+| `kan-agent` | Kan-Linux私有仓库      | kan-linux      | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库 |
 
 ###### 核心原则
 
