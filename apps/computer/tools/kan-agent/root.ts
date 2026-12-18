@@ -156,7 +156,7 @@ export function assertSafeToRemove(
 
 /** Free-space preflight verdict (install-prebuilts.sh: about 10G on the /opt filesystem). */
 export type FreeSpaceCheck =
-  | { kind: "ok"; availMb: number }
+  | { kind: "ok"; availMb: number; totalMb: number }
   | { kind: "failed"; reason: string };
 
 /**
@@ -172,13 +172,14 @@ export function checkFreeSpace(
   try {
     const fs = statfsSync(dir);
     const availMb = Math.floor((fs.bavail * fs.bsize) / (1024 * 1024));
+    const totalMb = Math.floor((fs.blocks * fs.bsize) / (1024 * 1024));
     if (availMb < needMb) {
       return {
         kind: "failed",
         reason: `not enough free disk space on ${dir}: ${availMb} MiB free, need about ${needMb} MiB`,
       };
     }
-    return { kind: "ok", availMb };
+    return { kind: "ok", availMb, totalMb };
   } catch (e) {
     return {
       kind: "failed",

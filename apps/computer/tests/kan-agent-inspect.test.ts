@@ -54,6 +54,9 @@ describe("checkEnv", () => {
     expect(text).not.toContain("KAN_SECRET_TOKEN");
     // PATH is allowlisted; secrets are not.
     expect(text).toContain("- PATH:");
+    // The disk line carries the total too: "how big is the disk" is otherwise
+    // unanswerable from a free-space-only line.
+    expect(text).toMatch(/^- disk on \S+: \d+ MiB total, \d+ MiB free$/m);
     expect(details.action).toBe("check_env");
     expect(Array.isArray(details.toolchain)).toBe(true);
     delete process.env.KAN_SECRET_TOKEN;
@@ -109,5 +112,17 @@ describe("readLog", () => {
     const names = listLogs(resolveKanPaths()).map((p) => path.basename(p));
     expect(names).toContain("install-audit.log");
     expect(names).not.toContain("notes.bin");
+  });
+
+  it("reads kernel messages through whichever source the machine allows", async () => {
+    stageRoot();
+    const read = await readLog(resolveKanPaths(), "kernel");
+    expect(read.text).toContain("STATUS: OK");
+    expect(read.text).toContain("action: read_log");
+    // The source line names what actually answered (dmesg or the journal),
+    // never a hardcoded one, so a small model does not quote the wrong tool.
+    expect(read.text).toMatch(/^source: kernel \(.+\)$/m);
+    expect(read.details.source).toBe("kernel");
+    expect(typeof read.details.kernel_source).toBe("string");
   });
 });

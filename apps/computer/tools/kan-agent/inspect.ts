@@ -7,7 +7,8 @@
  * - Toolchain probes run fixed argv through execFile (no shell), so a hostile PATH entry
  *   cannot grow arguments and nothing user-supplied reaches a command line.
  * - read_log serves only regular files whose resolved path stays inside the Kan-Agent state
- *   dir; kernel messages come from dmesg with fixed argv, not from reading /proc or /dev.
+ *   dir; kernel messages come from dmesg or the journal with fixed argv, never from reading
+ *   /proc or /dev.
  * - Every body is bounded so one inspection cannot flood the model's context.
  */
 
@@ -155,8 +156,8 @@ export async function checkEnv(paths: KanPaths): Promise<{
   const disk = checkFreeSpace(paths, 0);
   const diskLine =
     disk.kind === "ok"
-      ? `- free disk on /opt: ${disk.availMb} MiB`
-      : `- free disk on /opt: ${disk.reason}`;
+      ? `- disk on /opt: ${disk.totalMb} MiB total, ${disk.availMb} MiB free`
+      : `- disk on /opt: ${disk.reason}`;
 
   const text = [
     "STATUS: OK",
@@ -188,6 +189,7 @@ export async function checkEnv(paths: KanPaths): Promise<{
       cpu_count: cpus().length,
       totalmem_bytes: totalmem(),
       disk_avail_mb: disk.kind === "ok" ? disk.availMb : null,
+      disk_total_mb: disk.kind === "ok" ? disk.totalMb : null,
       toolchain,
     },
   };
@@ -264,27 +266,29 @@ function resolveLogFile(paths: KanPaths, target: string): string {
   return real;
 }
 
-/** Kernel messages via dmesg with fixed argv (no user input on the command line). */
 /**
  * Kernel messages through fixed argv only. dmesg is the direct source but
  * kernel.dmesg_restrict=1 denies it to an unprivileged desktop user, so fall
  * back to the journal, which reads the same ring without the capability.
+ * The journal's kernel filter is spelled `-k`: systemd renamed the long form
+ * from `--kernel` to `--dmesg`, so only the short option is portable.
  */
-async function readKernelLog(): Promise<string> {
-  const attempts: Array<[string, string[]]> = [
-    ["dmesg", ["--level=err,warn", "--color=never"]],
-    ["dmesg", []],
-    ["journalctl", ["--kernel", "--no-pager", "-n", "80"]],
+async function readKernelLog(): Promise<{ text: string; source: string }> {
+  const attempts: Array<[string, string[], string]> = [
+    ["dmesg", ["--level=err,warn", "--color=never"], "dmesg (err+warn)"],
+    ["dmesg", [], "dmesg"],
+    ["journalctl", ["-k", "--no-pager", "-n", "80"], "journal (-k)"],
+    ["journalctl", ["--dmesg", "--no-pager", "-n", "80"], "journal (--dmesg)"],
   ];
   const errors: string[] = [];
-  for (const [bin, args] of attempts) {
+  for (const [bin, args, label] of attempts) {
     try {
       const { stdout } = await run(bin, args, {
         timeout: 4_000,
         maxBuffer: 256 * 1024,
         windowsHide: true,
       });
-      if (stdout.trim() !== "") return stdout;
+      if (stdout.trim() !== "") return { text: stdout, source: label };
       errors.push(`${bin} ${args.join(" ")}: empty output`);
     } catch (e) {
       errors.push(
@@ -292,7 +296,10 @@ async function readKernelLog(): Promise<string> {
       );
     }
   }
-  return `kernel log unavailable (dmesg is restricted on this machine and the journal did not answer)\n${errors.join("\n")}`;
+  return {
+    text: `kernel log unavailable (dmesg is restricted on this machine and the journal did not answer)\n${errors.join("\n")}`,
+    source: "unavailable",
+  };
 }
 
 /**
@@ -331,20 +338,21 @@ export async function readLog(
 
   const alias = target.toLowerCase();
   if (alias === "kernel" || alias === "dmesg") {
-    const body = boundText(await readKernelLog());
+    const { text: body, source } = await readKernelLog();
     return {
       text: [
         "STATUS: OK",
         "step: sys_inspect",
         "action: read_log",
-        "source: kernel (dmesg, error+warn)",
-        body,
+        `source: kernel (${source})`,
+        boundText(body),
       ].join("\n"),
       details: {
         status: "ok",
         tool: "sys_inspect",
         action: "read_log",
         source: "kernel",
+        kernel_source: source,
       },
     };
   }
