@@ -23,8 +23,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
-import type { HookName } from "./catalog.ts";
+import { basename, dirname, join } from "node:path";
 import { assertSafeToRemove, type KanPaths } from "./root.ts";
 
 export interface GenerationRecord {
@@ -50,22 +49,6 @@ export interface GenerationRecord {
   parent_generation?: number;
   /** Set when this generation is a rollback rather than a deploy. */
   rolled_back_from?: number;
-  /** Pre-images of the system config paths this deploy wrote, for rollback restore. */
-  config_undo?: ConfigUndoEntry[];
-  /** System-index hooks this deploy ran after config placement. */
-  hooks?: HookName[];
-}
-
-/** What a system config path held before a deploy wrote it. */
-export interface ConfigUndoEntry {
-  /** Root-absolute path as it exists on the live system (or under the staging root). */
-  path: string;
-  previous: /** The path did not exist; rollback removes it. */
-    | { kind: "absent" }
-    /** The path held a regular file, backed up under the state dir (path relative to it). */
-    | { kind: "file"; backup: string }
-    /** The path was a symlink; rollback recreates it with this target. */
-    | { kind: "symlink"; target: string };
 }
 
 /** One component's generations: a numbered log plus a `current` pointer. */
@@ -122,20 +105,20 @@ export class GenerationStore {
   }
 
   /**
-   * Record a new generation and make it current. `flipInstallRoot` is called after the record is
-   * written but before `current` moves, so a crash between the two leaves `current` pointing at
-   * the still-reachable previous generation. The number is one past the highest recorded
-   * generation, not one past `current`: a rollback leaves annotation records above `current` that
-   * must not be overwritten by the next deploy.
+   * Record a new generation and make it current. `placeInstallRoot` runs the root helper after the
+   * record is written but before `current` moves, so a crash between the two leaves `current`
+   * pointing at the still-reachable previous generation. The number is one past the highest
+   * recorded generation, not one past `current`: a rollback leaves annotation records above
+   * `current` that must not be overwritten by the next deploy.
    */
-  advance(
+  async advance(
     component: string,
     fields: Omit<
       GenerationRecord,
       "generation" | "created_at" | "parent_generation"
     >,
-    flipInstallRoot: (storePath: string, installRoot: string) => void,
-  ): GenerationRecord {
+    placeInstallRoot: () => Promise<void>,
+  ): Promise<GenerationRecord> {
     const previous = this.current(component);
     const generation = (this.list(component).at(-1)?.generation ?? 0) + 1;
     const record: GenerationRecord = {
@@ -150,23 +133,23 @@ export class GenerationStore {
       `${JSON.stringify(record, null, 2)}\n`,
       "utf8",
     );
-    flipInstallRoot(record.store_path, record.install_root);
+    await placeInstallRoot();
     this.pointCurrent(component, generation);
     return record;
   }
 
-  /** Make an existing generation current again, flipping /opt back to its store path. */
-  rollbackTo(
+  /** Make an existing generation current again, re-pointing the install root at its store path. */
+  async rollbackTo(
     component: string,
     generation: number,
-    flipInstallRoot: (storePath: string, installRoot: string) => void,
-  ): GenerationRecord {
+    placeInstallRoot: () => Promise<void>,
+  ): Promise<GenerationRecord> {
     const target = this.get(component, generation);
     if (!target) {
       throw new Error(`${component}: generation ${generation} does not exist`);
     }
     const from = this.current(component);
-    flipInstallRoot(target.store_path, target.install_root);
+    await placeInstallRoot();
     this.pointCurrent(component, generation);
     if (from && from.generation !== generation) {
       // Record the rollback itself so the log shows the full history, then re-point at the
@@ -179,8 +162,6 @@ export class GenerationStore {
         created_at: new Date().toISOString(),
         parent_generation: from.generation,
         rolled_back_from: from.generation,
-        config_undo: [],
-        hooks: [],
       };
       writeFileSync(
         this.recordPath(component, rollbackRecord.generation),
@@ -199,16 +180,6 @@ export class GenerationStore {
     symlinkSync(`${generation}.json`, temp);
     renameSync(temp, pointer);
   }
-}
-
-/** Atomically make `installRoot` point at `storePath`. A relative symlink keeps the tree movable. */
-export function flipSymlink(storePath: string, installRoot: string): void {
-  mkdirSync(dirname(installRoot), { recursive: true });
-  const target = relative(dirname(installRoot), storePath) || ".";
-  const temp = `${installRoot}.tmp-${process.pid}`;
-  rmSync(temp, { force: true });
-  symlinkSync(target, temp);
-  renameSync(temp, installRoot);
 }
 
 /**

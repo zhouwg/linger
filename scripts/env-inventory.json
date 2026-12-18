@@ -55,6 +55,11 @@
         "LINGER_STATE_DIR"
       ]
     },
+    "kan-agent": {
+      "owner": "code-default",
+      "description": "Staging root for the kan-agent install pipeline and the root helper (code default: the live filesystem); honored only unprivileged, so no environment value redirects what root writes. Test seam; see apps/computer/local-daemon/README.md.",
+      "names": ["PI_KAN_ROOT"]
+    },
     "teamhub-tools": {
       "owner": "out-of-env",
       "description": "Input parameters of the TeamHub operations and test CLIs (apps/teamhub/cmd/*), passed by the caller on the command line or in scripts; not part of .env.",

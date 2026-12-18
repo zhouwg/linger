@@ -14,8 +14,9 @@ import (
 )
 
 // Helper performs the privileged tail of a catalog install against one
-// filesystem root. The root is empty for the live system; a staging tree is a
-// test seam only and is never reachable from the command line.
+// filesystem root. The root is empty for the live system; a staging tree is
+// the same test seam the tools use (PI_KAN_ROOT) and is honored only
+// unprivileged.
 type Helper struct {
 	root  string
 	table []Component
@@ -25,6 +26,12 @@ type Helper struct {
 func New(root string) *Helper {
 	return &Helper{root: strings.TrimSuffix(root, "/"), table: GeneratedTable}
 }
+
+// Live reports whether the helper targets the real filesystem.
+func (h *Helper) Live() bool { return h.root == "" }
+
+// Root is the filesystem root the helper targets ("" when live).
+func (h *Helper) Root() string { return h.root }
 
 // Place points the component's install root at the store entry of `version`,
 // applies the compiled system steps and refreshes their system indexes. A real

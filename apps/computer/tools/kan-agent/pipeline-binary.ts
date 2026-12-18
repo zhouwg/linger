@@ -20,7 +20,11 @@ import type {
   ResolvedSource,
 } from "./catalog.ts";
 import { fetchToFile, sha256File } from "./fetch.ts";
-import { checkFreeSpace, type KanPaths, requireWritableRoots } from "./root.ts";
+import {
+  checkFreeSpace,
+  type KanPaths,
+  requireWritableStateDir,
+} from "./root.ts";
 
 export type PipelineOutcome =
   | { kind: "ok"; text: string; details: Record<string, unknown> }
@@ -69,12 +73,13 @@ export async function repoFetchBinary(
     };
   }
 
-  const rootError = requireWritableRoots(paths);
+  // Fetch is unprivileged: it writes only the workspace under the state dir.
+  const rootError = requireWritableStateDir(paths);
   if (rootError) {
     return {
       kind: "error",
       text: `STATUS: REJECTED\nstep: repo_fetch\noutcome: ${rootError}`,
-      details: { status: "rejected", reason: "root_required" },
+      details: { status: "rejected", reason: "state_dir_not_writable" },
     };
   }
   const space = checkFreeSpace(paths, catalog.freeSpacePreflightMb);

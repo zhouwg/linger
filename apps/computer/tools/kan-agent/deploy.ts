@@ -2,10 +2,15 @@
  * atomic_deploy and system_rollback (HLD §4.5).
  *
  * Deploy is: stage -> extract -> place in-tree config -> commit to the read-only store -> record a
- * generation -> flip the /opt symlink -> place system config -> health check. Every step is either
- * atomic or recorded, so a failure leaves a recoverable state and rollback is a symlink flip plus a
- * config restore, not a file restore. This is what replaces install-prebuilts.sh's `replace_dir`
- * (delete-then-install), which the design deprecates because it cannot roll back.
+ * generation -> hand the privileged tail to kan-root-helper -> health check. The tail is exactly
+ * what root must do — point the install root at the store entry, apply the catalog's system steps
+ * under /etc, /usr and /opt, refresh their indexes — and the helper does it from the allowlist
+ * compiled into itself (docs/0006). This process never holds root and never writes outside the
+ * state directory.
+ *
+ * Every step is either atomic or recorded, so a failure leaves a recoverable state and rollback is
+ * a root-helper call plus a generation re-point, not a file restore. A machine without the helper
+ * and its sudoers rule fails closed naming the image-bake step.
  *
  * These tools are high-risk and are confirmation-gated by the permission layer; nothing here runs
  * without that gate having passed.
@@ -14,7 +19,6 @@
 import { execFile } from "node:child_process";
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -25,26 +29,23 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { ComponentCatalog, ResolvedSource } from "./catalog.ts";
 import { extractArtifact } from "./extract.ts";
-import {
-  applyInTreeProfile,
-  captureSystemConfig,
-  detectVm,
-  restoreConfigState,
-  runHooks,
-  writeSystemConfig,
-} from "./profile.ts";
+import { applyInTreeProfile, detectVm } from "./profile.ts";
 import {
   assertSafeToRemove,
   checkFreeSpace,
   type KanPaths,
-  requireWritableRoots,
+  requireWritableStateDir,
 } from "./root.ts";
 import {
+  makeRootHelperRunner,
+  rootHelperInstalled,
+  rootHelperMissing,
+  type RunRootHelper,
+} from "./root-helper.ts";
+import {
   commitToStore,
-  flipSymlink,
   type GenerationRecord,
   GenerationStore,
-  makeWritable,
 } from "./store.ts";
 
 const run = promisify(execFile);
@@ -96,9 +97,10 @@ export interface RollbackArgs {
   generation: string;
 }
 
-/** Environment overrides for tests that need a fixed VM verdict; production uses detection. */
+/** Environment overrides for tests; production detects the VM and runs the real helper. */
 export interface DeployOptions {
   vm?: boolean;
+  runHelper?: RunRootHelper;
 }
 
 /**
@@ -125,6 +127,15 @@ export async function atomicDeployBinary(
       `catalog entry "${args.component}" is source_type=${entry.source_type}; this deploy path is for binary`,
     );
   }
+  // Fail closed before any work when the image-bake step has not run; an
+  // injected runner (tests) replaces the real helper entirely.
+  const rootError = requireWritableStateDir(paths);
+  if (rootError) return reject(rootError);
+  if (!options?.runHelper && !rootHelperInstalled(paths)) {
+    return reject(rootHelperMissing().message);
+  }
+  const runHelper = options?.runHelper ?? makeRootHelperRunner(paths);
+
   let resolved: ResolvedSource;
   try {
     resolved = catalog.resolve(args.component, args.version);
@@ -134,8 +145,6 @@ export async function atomicDeployBinary(
   const version = resolved.version;
   const artifact = resolveArtifact(resolved, args.artifact);
   if (artifact.kind === "rejected") return reject(artifact.reason);
-  const rootError = requireWritableRoots(paths);
-  if (rootError) return reject(rootError);
   const space = checkFreeSpace(paths, catalog.freeSpacePreflightMb);
   if (space.kind === "failed") return reject(space.reason);
 
@@ -190,11 +199,11 @@ export async function atomicDeployBinary(
   const installRoot = paths.installRoot(entry.install_root);
   const generations = new GenerationStore(paths);
   const verifyCmd = args.verify_cmd ?? entry.verify_cmd;
-  const placement = captureSystemConfig(entry, paths, storePath);
 
   let record: GenerationRecord;
+  let helperNotes: string[] = [];
   try {
-    record = generations.advance(
+    record = await generations.advance(
       args.component,
       {
         component: args.component,
@@ -204,32 +213,34 @@ export async function atomicDeployBinary(
         config_placement: entry.config_placement,
         verify_cmd: verifyCmd,
         sha256: resolved.sha256,
-        config_undo: placement.configUndo,
-        hooks: placement.hooks,
       },
-      (store, root) => {
-        displaceLegacyInstallRoot(paths, root);
-        flipSymlink(store, root);
-        profileNotes.push(...writeSystemConfig(entry, paths, root, vm));
+      async () => {
+        helperNotes = await runHelper("place", args.component, deployedVersion);
       },
     );
   } catch (e) {
-    // The record was written before the flip callback ran; undo this deploy's config writes
-    // so a half-applied profile cannot leak into the live system.
+    // The record was written before the helper ran; undo this deploy's privileged
+    // writes so a half-placed install root cannot leak into the live system.
     const written = generations.list(args.component).at(-1);
-    if (written) {
-      restoreConfigState(
-        paths,
-        generations,
-        args.component,
-        written.generation - 1,
-        written.generation,
-      );
+    const undoTarget = written?.parent_generation;
+    const undoVersion =
+      undoTarget !== undefined
+        ? generations.get(args.component, undoTarget)?.version
+        : undefined;
+    let undoNote: string;
+    try {
+      if (undoVersion !== undefined) {
+        await runHelper("rollback", args.component, undoVersion);
+        undoNote = `rolled back to ${undoVersion}`;
+      } else {
+        await runHelper("remove", args.component);
+        undoNote = "install root removed";
+      }
+    } catch (undoError) {
+      undoNote = `undo failed: ${(undoError as Error).message}`;
     }
-    return reject(`deploy failed: ${(e as Error).message}`);
+    return reject(`deploy failed: ${(e as Error).message} (undo: ${undoNote})`);
   }
-
-  const hookOutcomes = await runHooks(placement.hooks, paths);
 
   const verify = verifyCmd
     ? await runVerify(verifyCmd, installRoot)
@@ -241,18 +252,27 @@ export async function atomicDeployBinary(
     const parent = record.parent_generation;
     let rolledBack = false;
     recordLastFailure(paths, args.component, record.generation);
-    // Undo this deploy's config writes either way; with a parent, flip the tree back too.
-    const hooks = restoreConfigState(
-      paths,
-      generations,
-      args.component,
-      record.generation - 1,
-      record.generation,
-    );
-    await runHooks(hooks, paths);
-    if (parent !== undefined) {
-      generations.rollbackTo(args.component, parent, flipSymlink);
-      rolledBack = true;
+    // Undo this deploy's privileged writes either way; with a parent, the install
+    // root goes back to its store entry, without one it is removed outright.
+    let undoNote: string;
+    try {
+      if (parent !== undefined) {
+        const parentVersion = generations.get(args.component, parent)?.version;
+        if (parentVersion === undefined) {
+          throw new Error(`generation ${parent} has no version`);
+        }
+        await generations.rollbackTo(args.component, parent, async () => {
+          await runHelper("rollback", args.component, parentVersion);
+        });
+        rolledBack = true;
+        undoNote = `action: rolled back to generation ${parent} (${parentVersion})`;
+      } else {
+        await runHelper("remove", args.component);
+        undoNote =
+          "action: no parent generation to roll back to; the install root was removed";
+      }
+    } catch (undoError) {
+      undoNote = `action: undo failed: ${(undoError as Error).message}`;
     }
     return {
       kind: "error",
@@ -264,10 +284,7 @@ export async function atomicDeployBinary(
         `store_path: ${storePath}`,
         `verify_cmd: ${verifyCmd ?? "(verify_exists)"}`,
         `verify_output: ${verify.output}`,
-        "action: config writes of this deploy were rolled back",
-        rolledBack
-          ? `action: rolled back to generation ${parent}`
-          : "action: no parent generation to roll back to",
+        undoNote,
       ].join("\n"),
       details: {
         status: "failed",
@@ -293,8 +310,7 @@ export async function atomicDeployBinary(
       `install_root: ${installRoot} -> ${storePath}`,
       ...extracted.notes.map((n) => `extract: ${n}`),
       ...profileNotes.map((n) => `profile: ${n}`),
-      ...placement.notes.map((n) => `profile: ${n}`),
-      ...hookOutcomes.map((n) => `hook: ${n}`),
+      ...helperNotes.map((n) => `root-helper: ${n}`),
       `verify_cmd: ${verifyCmd ?? "(verify_exists)"}`,
       `verify_output: ${verify.output}`,
     ].join("\n"),
@@ -312,15 +328,20 @@ export async function atomicDeployBinary(
 }
 
 /**
- * Roll a component back to a historical generation: restore the system config of the writes made
- * after that generation, flip /opt/<tool> to its store path, and re-point `current`. The rollback
- * is itself atomic and lands in the generation log.
+ * Roll a component back to a historical generation: the root helper re-points the install root at
+ * the target's store entry and re-applies the component's compiled system steps, and `current`
+ * re-points at the target. The rollback is itself atomic and lands in the generation log.
  */
 export async function systemRollback(
   args: RollbackArgs,
   paths: KanPaths,
   catalog: ComponentCatalog,
+  options?: DeployOptions,
 ): Promise<DeployOutcome> {
+  const runHelper = options?.runHelper ?? makeRootHelperRunner(paths);
+  if (!options?.runHelper && !rootHelperInstalled(paths)) {
+    return reject(rootHelperMissing().message);
+  }
   const generation = Number(args.generation);
   if (!Number.isInteger(generation) || generation < 1) {
     return reject(
@@ -352,28 +373,13 @@ export async function systemRollback(
   }
 
   const from = generations.current(component);
-  const notes: string[] = [];
-  let hooks: string[] = [];
-  if (from !== undefined && from.generation > generation) {
-    // Backward rollback restores the config pre-images of every generation after the target.
-    const restored = restoreConfigState(
-      paths,
-      generations,
-      component,
-      generation,
-      from.generation,
-    );
-    hooks = await runHooks(restored, paths);
-    notes.push(`config: restored to generation ${generation} state`);
-  } else if (from !== undefined && from.generation < generation) {
-    // Rolling forward across generations flips the tree; system config of the newer
-    // generation is not reconstructed (its post-images are not recorded) and stays as-is.
-    notes.push(
-      "config: left as-is (roll-forward; config restore is for backward rollback)",
-    );
-  }
-
-  generations.rollbackTo(component, generation, flipSymlink);
+  // The helper re-points the install root and re-applies the compiled system
+  // steps of the target version; a component's steps do not vary by version, so
+  // that is exactly the state the target generation held in either direction.
+  let helperNotes: string[] = [];
+  await generations.rollbackTo(component, generation, async () => {
+    helperNotes = await runHelper("rollback", component, target.version);
+  });
   return {
     kind: "ok",
     text: [
@@ -383,8 +389,7 @@ export async function systemRollback(
       `from_generation: ${from?.generation ?? "(none)"}`,
       `to_generation: ${generation}`,
       `install_root: ${target.install_root} -> ${target.store_path}`,
-      ...notes,
-      ...hooks.map((h) => `hook: ${h}`),
+      ...helperNotes.map((n) => `root-helper: ${n}`),
     ].join("\n"),
     details: {
       status: "ok",
@@ -501,27 +506,6 @@ function verifyExists(paths: string[], installRoot: string): string {
 
 function verifyExistsPassed(paths: string[], installRoot: string): boolean {
   return paths.every((p) => existsSync(join(installRoot, p)));
-}
-
-/**
- * A leftover real directory at /opt/<tool> (an install-prebuilts.sh install) cannot be rename'd
- * over by the symlink flip. The new content is already safe in the store at this point, so the
- * stale tree goes — that is the adoption path from script installs to store installs.
- */
-function displaceLegacyInstallRoot(paths: KanPaths, installRoot: string): void {
-  if (!existsSync(installRoot) && !isSymlink(installRoot)) return;
-  if (isSymlink(installRoot)) return;
-  assertSafeToRemove(paths, installRoot, installRoot);
-  makeWritable(installRoot);
-  rmSync(installRoot, { recursive: true, force: true });
-}
-
-function isSymlink(path: string): boolean {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
 }
 
 function reject(reason: string): DeployOutcome {

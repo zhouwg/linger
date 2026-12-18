@@ -1300,6 +1300,13 @@ the ownership of `/var/lib/kan-agent` — installed by
 skips that step gets none of them and the Agent's installs fail closed naming
 it; nothing falls back to a privileged Agent.
 
+Tests use the same staging root the tools do (`PI_KAN_ROOT`), honored only
+unprivileged — a privileged run always targets the live filesystem, so no
+environment value can redirect what root writes, and `sudo` never passes the
+variable. `KAN_ROOT_HELPER_PATH` names a freshly built helper for source
+development; a live run through it is refused by sudo itself, because the rule
+names only the fixed installed path.
+
 ## Controlled desktop and browser tools
 
 Each Operation with installed drivers exposes two Model Context Protocol (MCP)

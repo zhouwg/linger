@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/simplexai-labs/linger/apps/computer/local-daemon/internal/kanroot"
 )
 
 func TestParseEnforcesTheFixedSubcommandSet(t *testing.T) {
@@ -45,8 +43,9 @@ func TestParseEnforcesTheFixedSubcommandSet(t *testing.T) {
 }
 
 func TestRunRefusesToActAsAnyoneButRoot(t *testing.T) {
+	t.Setenv(stagingEnv, "")
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"remove", "go"}, 1000, kanroot.New(""), &stdout, &stderr); code != 1 {
+	if code := run([]string{"remove", "go"}, 1000, &stdout, &stderr); code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "must run as root") {
@@ -56,7 +55,7 @@ func TestRunRefusesToActAsAnyoneButRoot(t *testing.T) {
 
 func TestRunPlacesThroughTheHelper(t *testing.T) {
 	root := t.TempDir()
-	helper := kanroot.New(root)
+	t.Setenv(stagingEnv, root)
 	store := filepath.Join(root, "var", "lib", "kan-agent", "store", "go", "1.27.4")
 	if err := os.MkdirAll(filepath.Join(store, "bin"), 0o755); err != nil {
 		t.Fatal(err)
@@ -66,11 +65,14 @@ func TestRunPlacesThroughTheHelper(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"place", "go", "1.27.4"}, 0, helper, &stdout, &stderr); code != 0 {
+	if code := run([]string{"place", "go", "1.27.4"}, 1000, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code = %d, stderr = %q", code, stderr.String())
 	}
 	if !strings.HasSuffix(strings.TrimSpace(stdout.String()), "ok") {
 		t.Fatalf("stdout = %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "staging root:") {
+		t.Fatalf("stdout should name the staging root: %q", stdout.String())
 	}
 	target, err := os.Readlink(filepath.Join(root, "opt", "go"))
 	if err != nil {
@@ -81,9 +83,29 @@ func TestRunPlacesThroughTheHelper(t *testing.T) {
 	}
 }
 
-func TestRunReportsHelperFailures(t *testing.T) {
+// A privileged run ignores the staging variable entirely: no environment value
+// may redirect what root writes, so the helper lands on the live paths (and
+// fails there early, because this test machine has no store entry).
+func TestRunPrivilegedIgnoresTheStagingRoot(t *testing.T) {
+	t.Setenv(stagingEnv, t.TempDir())
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"place", "nosuch", "1"}, 0, kanroot.New(t.TempDir()), &stdout, &stderr); code != 1 {
+	// A version no live store can hold, so the helper fails on the live path
+	// long before it would write anything.
+	if code := run([]string{"place", "go", "no-such-version-12345"}, 0, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "/var/lib/kan-agent/store/go/no-such-version-12345") {
+		t.Fatalf("expected the live store path in the error, got %q", stderr.String())
+	}
+	if strings.Contains(stderr.String(), t.TempDir()) {
+		t.Fatalf("a privileged run must not use the staging root: %q", stderr.String())
+	}
+}
+
+func TestRunReportsHelperFailures(t *testing.T) {
+	t.Setenv(stagingEnv, t.TempDir())
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"place", "nosuch", "1"}, 1000, &stdout, &stderr); code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "kan-root-helper:") {

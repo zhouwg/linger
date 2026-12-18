@@ -203,17 +203,14 @@ export function checkFreeSpace(
 }
 
 /**
- * Write access is the privilege boundary, not the uid: kan-linux ships /opt user-writable, and a
- * root-owned /var/lib/kan-agent can be relaxed per install. Refuse only when a root we must write
- * is genuinely not writable, naming the path — the same failure would otherwise surface later as
- * a raw EACCES mid-deploy. install-prebuilts.sh required root; this is the equivalent gate, judged
- * by the filesystem instead of id -u.
+ * The Agent's state directory is the one place it writes as itself, owned by the desktop user —
+ * image bake creates it that way (docs/0006). Refuse when it is genuinely not writable and name
+ * the missing step: a machine that only got a hand-copied tree must fail closed rather than
+ * half-install. Everything outside it (/opt, /etc, /usr) belongs to the root helper.
  */
-export function requireWritableRoots(paths: KanPaths): string | undefined {
-  for (const dir of [join(paths.root, "/opt"), paths.stateDir]) {
-    if (!writableTarget(dir)) {
-      return `cannot write ${dir}: install/update needs write access there (on a stock system /opt and /var are root-only — run with sudo, e.g. sudo kan-agent ...)`;
-    }
+export function requireWritableStateDir(paths: KanPaths): string | undefined {
+  if (!writableTarget(paths.stateDir)) {
+    return `cannot write ${paths.stateDir}: the state directory must be owned by the desktop user — run the image-bake step root-helper/install-kan-root-helper.sh (see docs/0006)`;
   }
   return undefined;
 }

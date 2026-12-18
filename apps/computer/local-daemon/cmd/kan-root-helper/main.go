@@ -18,27 +18,41 @@ import (
 	"github.com/simplexai-labs/linger/apps/computer/local-daemon/internal/kanroot"
 )
 
+// stagingEnv names the one staging root the tools use for tests. It is honored
+// only unprivileged: a privileged run always targets the live filesystem, so no
+// environment value can ever redirect what root writes. sudo's rule does not
+// pass the variable, and root does not need it.
+const stagingEnv = "PI_KAN_ROOT"
+
 const usage = `usage: kan-root-helper place <component> <version>
        kan-root-helper rollback <component> <version>
        kan-root-helper remove <component>`
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Geteuid(), kanroot.New(""), os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Geteuid(), os.Stdout, os.Stderr))
 }
 
 // run is the whole command: strict argv shapes, a root check, then one helper
-// verb. The helper is passed in so tests can target a staging tree; production
-// only ever passes the live one.
-func run(args []string, euid int, helper *kanroot.Helper, stdout, stderr io.Writer) int {
+// verb. The staging root is read from the one environment variable the tools
+// use; privileged runs ignore it and act on the live filesystem.
+func run(args []string, euid int, stdout, stderr io.Writer) int {
 	verb, rest, ok := parse(args, stderr)
 	if !ok {
 		return 1
 	}
+	root := os.Getenv(stagingEnv)
+	if euid == 0 {
+		root = ""
+	}
+	helper := kanroot.New(root)
 	// The sudoers rule is what makes this binary root; refusing to act as
 	// anyone else keeps a misplaced copy from half-installing as a user.
-	if euid != 0 {
+	if helper.Live() && euid != 0 {
 		fmt.Fprintln(stderr, "kan-root-helper: must run as root (installed and invoked through the sudoers rule at /etc/sudoers.d/kan-root-helper)")
 		return 1
+	}
+	if !helper.Live() {
+		fmt.Fprintf(stdout, "staging root: %s (not the live filesystem)\n", helper.Root())
 	}
 
 	var (
