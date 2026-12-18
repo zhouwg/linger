@@ -363,7 +363,7 @@ No conventional package manager required. Local inference, reproducible builds, 
 构建分两层,别混用: `build` 产出开发树 `out/linger/` 与 Computer release,`package`
 再把它们组装成可搬运的发行树 `out/package/Linger-<version>-for-kanlinux/`。Kan-Agent
 的工具在 `apps/computer/tools/kan-agent/`,经 Computer release 进入运行时,所以改完工具
-要重新 `build` + `package`,再启动发行树才看得到效果——直接跑开发树不会带上它们。
+要重新 `build` + `package`,再启动发行树才看得到效果。
 
 ```
 ./scripts/build.sh preflight    (检查宿主依赖: Node, pnpm, Go, PostgreSQL 17+pgvector)
@@ -371,36 +371,26 @@ No conventional package manager required. Local inference, reproducible builds, 
 ./scripts/build.sh build        (构建: preflight + pnpm install + 编译 + Computer release + out/linger/)
 
 ./scripts/build.sh package      (生成发行树 out/package/Linger-<version>-for-kanlinux 及其 tarball)
-
-./scripts/build.sh package_run  (确保本地数据库后启动该发行树, 并拉起桌面 GUI)
-
-./scripts/build.sh package_stop (停止 package_run 启动的发行树与本地数据库)
-
-./scripts/build.sh run          (确保本地数据库后启动 out/linger 开发树)
-
-./scripts/build.sh stop         (停止 run 启动的栈与本地数据库)
-
-./scripts/build.sh clean        (清理 out/)
 ```
 
-发行树也可以手工跑完整流程,与镜像烘焙后的 `/opt/linger` 一致。首跑必须过一次
-`deploy.sh`: `linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,
-没有就报错退出。
+然后进发行树跑起来,与镜像烘焙后的 `/opt/linger` 一致:
 
 ```
 cd out/package/Linger-<version>-for-kanlinux
 
+./cleanup.sh
+
 ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
 
 ./linger
-
-./linger-stop.sh
 ```
 
-`deploy.sh` 写 `config/linger.env` 并准备好它指向的 PostgreSQL;文件已存在则保留,删掉才会重写。
-`./linger` 拉起 `linger-launcher.sh` 与桌面 GUI,浏览器访问 http://localhost:3000 ;
-关掉 GUI 会自己跑 `linger-stop.sh` 收工。`cleanup.sh` 清掉本机 `$HOME` 下的 Linger
-状态(含 `~/.local/pgsql`),让下一次 `deploy.sh` 从干净状态开始。
+`./cleanup.sh` 清掉本机 `$HOME` 下的 Linger 状态(含 `~/.local/pgsql`),让接下来的
+`deploy.sh` 从一台干净系统该有的状态开始。`deploy.sh` 写 `config/linger.env` 并准备好
+它指向的 PostgreSQL;文件已存在则保留,删掉才会重写。`./linger` 拉起
+`linger-launcher.sh` 与桌面 GUI,关掉 GUI 即收工(内部跑 `linger-stop.sh`)。
+`linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,所以
+`deploy.sh` 要先跑一次。
 
 `./scripts/build.sh package` also stages the bundled llama.cpp tools into the
 release tree's `bin/`, sourced from a local [ggml-hexagon](https://github.com/kan-linux/ggml-hexagon)
