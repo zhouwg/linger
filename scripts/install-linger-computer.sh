@@ -629,6 +629,9 @@ is_current_install() {
   read -r active_bundle_name < "$active_bundle_file" || return 1
   [[ "$active_bundle_name" =~ ^lib-[0-9A-Za-z._-]+$ ]] || return 1
   [[ "$(bundle_app_sha256 "$data_root/$active_bundle_name" 2>/dev/null || true)" == "$app_sha256" ]] || return 1
+  # The release row pairs an app build with its dependency package: a new
+  # deps archive under an unchanged app build is still an upgrade.
+  [[ "$(bundle_deps_directory "$data_root/$active_bundle_name" 2>/dev/null || true)" == "deps-${deps_sha256:0:16}" ]] || return 1
   [[ -f "$data_root/$active_bundle_name/cli/linger-computer" ]] && [[ ! -L "$data_root/$active_bundle_name/cli/linger-computer" ]] || return 1
   installer_node="$data_root/$active_bundle_name/runtime/bin/node"
   [[ -f "$installer_node" ]] && [[ ! -L "$installer_node" ]] && [[ -x "$installer_node" ]] || return 1

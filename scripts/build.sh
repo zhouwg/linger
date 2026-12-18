@@ -1120,7 +1120,10 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
   connect-local-computer.mjs
                install + pair + start this machine's Local Computer, so the
                web UI opens with the computer connected; run it by hand to
-               redo that (idempotent)
+               redo that (idempotent). A Computer installed from an older
+               tree release is upgraded in place from computer-release/
+               before it starts, since this tree serves no /install/ route
+               for the daemon to self-update from
   bin/         teamhub, migrate, account (stripped) and the bundled
                llama.cpp tools — llama-server (managed runtime), llama-cli,
                llama-completion, llama-bench, llama-mtmd-cli,

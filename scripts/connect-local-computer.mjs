@@ -2,7 +2,10 @@
 // Installs, pairs, and starts this machine's Local Computer daemon for the
 // stack at WEB_PUBLIC_ORIGIN, so a first run lands the user in the product
 // with the computer connected instead of onboarding's install and login
-// steps. Idempotent: an already-paired computer is only started again.
+// steps. Idempotent: an already-paired computer whose bundle matches this
+// tree's release is only started again; an older bundle is upgraded in place
+// from the tree's archives (pairing intact) before it starts, since this
+// release serves no /install/ route for the daemon to self-update from.
 //
 // Signs in with the owner account this stack's launcher wrote to
 // LINGER_STATE_DIR/local-owner.json, never printing its password.
@@ -13,6 +16,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -51,6 +55,10 @@ if (!cli) {
       "no Local Computer installation recorded for this web origin after install",
     );
   }
+} else if (!installedReleaseMatches(cli)) {
+  log(`${cli.name} is out of date with ${releaseDir}; upgrading it in place`);
+  install({ refresh: true });
+  cli = findCli() ?? cli;
 }
 if (isPaired(cli)) {
   log(`${cli.name} is already paired; starting it`);
@@ -76,7 +84,10 @@ function fail(message) {
 
 // install runs the release tree's installer, which computes the
 // environment's own name and records the web origin beside the bundle.
-function install() {
+// A refresh upgrades an existing installation in place and keeps it when the
+// installer refuses (Agent Operations active, and the like): the next start
+// retries instead of leaving the machine without a Computer.
+function install({ refresh = false } = {}) {
   const release = readRelease();
   const target = release.targets[releaseTarget()];
   if (!target?.app?.file || !target?.deps?.file) {
@@ -85,7 +96,9 @@ function install() {
     );
   }
   const files = path.join(releaseDir, "files");
-  log(`installing the Local Computer from ${releaseDir}`);
+  log(
+    `${refresh ? "upgrading" : "installing"} the Local Computer from ${releaseDir}`,
+  );
   const script = path.join(releaseDir, "linger-computer.sh");
   const result = spawnSync("bash", [script], {
     stdio: ["ignore", "inherit", "inherit"],
@@ -101,7 +114,43 @@ function install() {
     },
   });
   if (result.status !== 0) {
+    if (refresh) {
+      log(
+        `the Local Computer installer could not upgrade (exit ${result.status}); keeping the installed one`,
+      );
+      return;
+    }
     fail(`the Local Computer installer failed (exit ${result.status})`);
+  }
+}
+
+// installedReleaseMatches reports whether the installed bundle carries the
+// digests this tree's computer-release names, on the same recorded evidence
+// the installer's own up-to-date check trusts: the bundle's app-sha256 and
+// the dependency directory its links name.
+function installedReleaseMatches(cli) {
+  const release = readRelease();
+  const target = release.targets[releaseTarget()];
+  if (!target?.app?.sha256 || !target?.deps?.sha256) return false;
+  try {
+    const bundle = readFileSync(
+      path.join(cli.dir, "active-bundle"),
+      "utf8",
+    ).trim();
+    const app = readFileSync(
+      path.join(cli.dir, bundle, "app-sha256"),
+      "utf8",
+    ).trim();
+    if (app !== target.app.sha256) return false;
+    const runtime = readlinkSync(path.join(cli.dir, bundle, "runtime"));
+    const depsName = path.basename(path.dirname(runtime));
+    const deps = readFileSync(
+      path.join(cli.dir, depsName, ".sha256"),
+      "utf8",
+    ).trim();
+    return deps === target.deps.sha256;
+  } catch {
+    return false;
   }
 }
 

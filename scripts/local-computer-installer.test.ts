@@ -734,6 +734,43 @@ esac
     ).resolves.toMatchObject({ stdout: "linger-computer 1.2.3\n" });
   }, 30_000);
 
+  it("upgrades when only the dependency package changes", async ({
+    expect,
+  }) => {
+    const fixture = await installerFixture("1.2.3");
+    await runInstaller(fixture);
+    const installedBundle = await activeBundleName(fixture.installRoot);
+    const changedDeps = await writeDeps(fixture.root, {
+      name: "deps-changed",
+      mutate: async (staged) => {
+        await writeFile(
+          path.join(staged, "computer-tools/manifest.json"),
+          '{"schema_version":2}\n',
+        );
+      },
+    });
+    // The release row pairs an app build with its dependency package: this
+    // one reuses the installed app archive and changes only the package.
+    const repacked: Release = {
+      app: fixture.artifact!.app,
+      appSha256: fixture.artifact!.appSha256,
+      deps: changedDeps.deps,
+      depsSha256: changedDeps.depsSha256,
+      depsSize: changedDeps.depsSize,
+    };
+    expect(repacked.depsSha256).not.toBe(fixture.artifact!.depsSha256);
+
+    const result = await runInstaller({ ...fixture, artifact: repacked });
+
+    expect(result.stdout).not.toContain("already up to date");
+    expect(result.stdout).toContain(
+      "Linger Computer upgraded from 1.2.3 to 1.2.3 in ",
+    );
+    expect(await activeBundleName(fixture.installRoot)).not.toBe(
+      installedBundle,
+    );
+  }, 30_000);
+
   it("points Next at daemon start when a logged-in daemon is stopped", async ({
     expect,
   }) => {
