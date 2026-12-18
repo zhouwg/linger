@@ -360,6 +360,7 @@ export async function runCli(
             fetch: dependencies.fetch,
             timing: dependencies.timing,
             target,
+            scope,
           });
         const endpoint = routes!.routesByToolName[toolName];
         if (!endpoint)

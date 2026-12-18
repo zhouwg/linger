@@ -567,6 +567,65 @@ describe("integrated CLI business requests and outcomes", () => {
       new Headers(f.fetcher.mock.calls[0]![1]!.headers).get("authorization"),
     ).toBe("Bearer th_agent_fixture");
   });
+  it("heals a --thread that names the Room itself into a Room send", async () => {
+    // Small models pass the Room id to --thread; TeamHub records a Room send,
+    // so the request must say the same or the receipt check calls the landing
+    // a redirect and the delivery reads as failed.
+    const f = fixture();
+    expect(
+      await runCli([...send, "--thread", "room_one"], f.dependencies),
+      f.stderr.join(""),
+    ).toBe(0);
+    expect(body(f.fetcher.mock.calls[0]!)).toMatchObject({
+      inbox_id: "room:room_one",
+    });
+    expect(contextHeaders(f.fetcher.mock.calls[0]!)).toEqual({
+      kind: "room",
+      id: "room_one",
+    });
+  });
+  it("heals a --thread message id into a Room reply to that message", async () => {
+    const f = fixture();
+    expect(
+      await runCli([...send, "--thread", "message_two"], f.dependencies),
+      f.stderr.join(""),
+    ).toBe(0);
+    expect(body(f.fetcher.mock.calls[0]!)).toMatchObject({
+      inbox_id: "room:room_one",
+      source_message_id: "message_two",
+    });
+  });
+  it("keeps an explicit --reply-to over a --thread message id", async () => {
+    const f = fixture();
+    expect(
+      await runCli(
+        [...send, "--thread", "message_two", "--reply-to", "explicit"],
+        f.dependencies,
+      ),
+      f.stderr.join(""),
+    ).toBe(0);
+    expect(body(f.fetcher.mock.calls[0]!)).toMatchObject({
+      inbox_id: "room:room_one",
+      source_message_id: "explicit",
+    });
+  });
+  it("still refuses a receipt that lands somewhere else", async () => {
+    const f = fixture();
+    f.fetcher.mockResolvedValue(
+      Response.json({
+        accepted: true,
+        target: { type: "room", id: "room_other" },
+        inbox_id: "room:room_other",
+        message_id: "message_one",
+        resources: [],
+        duplicate_request: false,
+      }),
+    );
+    expect(
+      await runCli([...send, "--thread", "room_one"], f.dependencies),
+    ).not.toBe(0);
+    expect(JSON.parse(f.stderr.join("")).error.code).toBe("invalid_response");
+  });
   it("manages a delegated Task from the configured Room Context", async () => {
     const f = fixture();
     f.fetcher.mockResolvedValueOnce(

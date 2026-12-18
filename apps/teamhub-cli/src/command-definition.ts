@@ -45,6 +45,8 @@ export interface CommandExecutionContext {
   readonly timing?: CliTiming;
   readonly fetch?: typeof fetch;
   readonly target?: CommandTarget;
+  /** The configured caller Context; the only Room source (never --thread). */
+  readonly scope?: { readonly kind: string; readonly id: string };
 }
 
 /**

@@ -434,6 +434,36 @@ function validateResult(value: unknown, metadata?: Metadata): Json {
   }
   return value;
 }
+/**
+ * A small model may pass the Room's own id or a message id to --thread.
+ * TeamHub heals both into a Room send (agentsendmessage.Send), and a request
+ * that still claims a Thread then fails its own receipt check — the message
+ * lands while the CLI reports a redirect. Mirror the heal so the request, the
+ * receipt and the recorded send all name the same place.
+ */
+function healThreadMisuse(
+  input: Json,
+  scope: { readonly kind: string; readonly id: string } | undefined,
+): Json {
+  if (scope?.kind !== "room") return input;
+  const inbox = typeof input.inbox_id === "string" ? input.inbox_id : "";
+  if (!inbox.startsWith("thread:")) return input;
+  const id = inbox.slice("thread:".length);
+  // The Room's own id names the Room itself, so the reply belongs there.
+  if (id === scope.id) return { ...input, inbox_id: `room:${id}` };
+  // A message id means "reply to that message" — the Room's reply source,
+  // unless one was named explicitly. The Room rewrite is unconditional.
+  if (id.startsWith("message_"))
+    return {
+      ...input,
+      inbox_id: `room:${scope.id}`,
+      ...(input.source_message_id === undefined
+        ? { source_message_id: id }
+        : {}),
+    };
+  return input;
+}
+
 export async function executeMessageSend(
   input: Json,
   context: CommandExecutionContext,
@@ -446,7 +476,7 @@ export async function executeMessageSend(
     );
   const contents = new Map<string, Uint8Array<ArrayBuffer>>();
   const metadata = await prepare(
-    input,
+    healThreadMisuse(input, context.scope),
     context,
     operationId,
     contents,
