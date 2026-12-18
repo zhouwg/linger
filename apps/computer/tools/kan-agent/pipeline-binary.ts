@@ -276,7 +276,7 @@ export async function installAuditBinary(
   };
 }
 
-/** Record an audit verdict to the workspace so it is retrievable via sys_inspect (HLD §4.6 审计日志). */
+/** Record an audit verdict to the workspace so it is retrievable via sys_inspect (HLD §4.6's audit log). */
 export async function writeAuditLog(
   workspace: string,
   body: string,
