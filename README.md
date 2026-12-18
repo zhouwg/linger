@@ -381,52 +381,52 @@ runtime), `bin/llama-cli`, `bin/llama-completion` and `bin/llama-bench` run
 with no library path and load only the bundled
 `libggml*`/`libllama*`/`libmtmd`/`libvulkan` beside them.
 
+
+#### Branches
+
 - linger-for-kanlinux
-  https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux, for our [forked linger repo](https://github.com/kantv-linux/linger)
+  https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux, browser path, deprecated
 
 - initial
-  [https://github.com/kan-linux/kan-agent/tree/initial](https://github.com/kan-linux/kan-agent/tree/initial), the initial branch
+  [https://github.com/kan-linux/kan-agent/tree/initial](https://github.com/kan-linux/kan-agent/tree/initial), the initial branch, deprecated
 
 - kan-agent-v1
 
-  https://github.com/kan-linux/kan-agent/tree/kan-agent-v1, kan-agent-v1(based on [Pi](https://github.com/earendil-works/pi) + llama.cpp), the original kan-agent branch
+  https://github.com/kan-linux/kan-agent/tree/kan-agent-v1, kan-agent-v1(based on [Pi](https://github.com/earendil-works/pi) + llama.cpp), the original kan-agent branch, deprecated
 
 - kan-agent-v2
 
-  https://github.com/kan-linux/kan-agent/tree/kan-agent-v2, kan-agent-v2(based on [linger](https://github.com/simplexai-labs/linger) + llama.cpp), integrate kan-agent to linger, browser path
+  https://github.com/kan-linux/kan-agent/tree/kan-agent-v2, kan-agent-v2(based on [linger](https://github.com/simplexai-labs/linger) + llama.cpp), integrate kan-agent to linger, browser path, deprecated
 
 - main
 
-  https://github.com/kan-linux/kan-agent/tree/main, track the `main` branch of [upstream linger](https://github.com/simplexai-labs/linger)
+  https://github.com/kan-linux/kan-agent/tree/main, track the `main` branch of [upstream linger](https://github.com/simplexai-labs/linger), track upstream
 
 - kan-agent
 
-  https://github.com/kan-linux/kan-agent/tree/kan-agent, kan-agent-v1(based on [Pi](https://github.com/earendil-works/pi) + llama.cpp), the default branch, GUI path
+  https://github.com/kan-linux/kan-agent/tree/kan-agent,  the default branch, GUI path
 
 #### How to carefully manage branches manually: One Local Repo with Two Remote GitHub Repositories
 
 | remote 名字 | 目标仓库               | 归属          | 定位                                                          | 常规交互                                                                                      |
 | ----------- | ---------------------- | ------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `upstream`  | simplexai-labs公开仓库 | simplexai-lab | 原始上游，唯一的源码源头                                      | 只 `fetch` / 偶尔 `pull`，**不 push**                                                         |
-| `linger`    | Kan-Linux公开仓库      | kan-linux     | 上游镜像跟踪仓，保存干净的上游主线                            | 本地 `main` 同步完成后 `git push linger main`；一般不在这个仓库开发，这个仓库只用来提交上游PR |
-| `kan-agent` | Kan-Linux私有仓库      | kan-linux     | 内部开发仓：`linger-for-kanlinux`、`kan-agent` 私有定制分支放 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库                                                |
+| `linger`    | 个人公开仓库      | 个人github账号     | 用于个人向上游提交PR                          | 本地 `main` 同步完成后 `git push linger main` |
+| `kan-agent` | Kan-Linux私有仓库      | kan-linux     | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库                                                |
 
 ###### 核心原则
 
 1. `main` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 `linger`仓库；不存放私有定制补丁、私有功能。
-2. `linger-for-kanlinux`等内部分支：基线可以基于 `main`，所有私有改动放这里，只和 `kan-agent`仓库交互。
-3. `kan-agent`分支为Kan-Agent的原始分支，切换到linger-for-kanlinux后作为备份分支
-4. 数据流单向优先：
-   `upstream` → 本地 `main` → `linger`
-   `main` → `linger-for-kanlinux` → `kan-agent`
-   尽量避免反过来把内部分支合并回 `main`，杜绝私有代码流入公开仓库linger。
+2. `kan-agent`等内部分支：基线可以基于 `main`，所有私有改动放这里，只和 `kan-agent`仓库交互。
+3. 数据流单向优先：
+   `upstream` → 本地 `main` → `kan-agent`
+   尽量避免反过来把内部分支合并回 `main`，杜绝私有代码流入公开仓库。
 
 ###### 几条配套的习惯
 
 - 每次操作分支尤其git push前，先快速确认：`git branch -v` + `git remote -v`；
-- 新增 kan-agent 上的远程分支（像 `kan-agent`）：`git fetch kan-agent` 先拉远程索引，再 checkout；
+- 新增 kan-agent 上的远程分支：`git fetch kan-agent` 先拉远程索引，再 checkout；
 - `upstream` 可以配置 refspec 只跟踪它的主线，避免一次性抓取成千上万无关提交；
-- 公开仓库 linger 开启分支保护，防止意外提交。
 
 单本地仓库多 remote 的好处: 一套本地仓库/工作区统一承接上游同步、公开镜像、内部定制三条线，不用来回切多个本地目录/本地仓库。这个架构虽然 remote 多，但是只要角色固定、数据流方向守住，长期维护是稳定可控的。
 
