@@ -360,12 +360,31 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 我们已经得到上游许可,可以随意裁减,定制,并可以独立创建自己的分支进行定制开发, 只需要在镜像中保持上游品牌与logo.
 
+###### build llama.cpp
+
+```
+git clone --depth=1 https://github.com/kan-linux/ggml-hexagon
+
+cd ggml-hexagon
+
+./scripts/build-run-ggmlvulkan-x86-linux.sh build (will automatically download Vulkan SDK and then build)
+
+cd -
+
+```
+
+###### build kan-agent
+
 构建分两层,别混用: `build` 产出开发树 `out/linger/` 与 Computer release,`package`
 再把它们组装成可搬运的发行树 `out/package/Linger-<version>-for-kanlinux/`。Kan-Agent
 的工具在 `apps/computer/tools/kan-agent/`,经 Computer release 进入运行时,所以改完工具
 要重新 `build` + `package`,再启动发行树才看得到效果。
 
 ```
+git clone -b kan-agent git@github.com:kan-linux/kan-agent
+
+cd kan-agent
+
 ./scripts/build.sh preflight    (检查宿主依赖: Node, pnpm, Go, PostgreSQL 17+pgvector)
 
 ./scripts/build.sh build        (构建: preflight + pnpm install + 编译 + Computer release + out/linger/)
@@ -373,7 +392,7 @@ No conventional package manager required. Local inference, reproducible builds, 
 ./scripts/build.sh package      (生成发行树 out/package/Linger-<version>-for-kanlinux 及其 tarball)
 ```
 
-然后进发行树跑起来,与镜像烘焙后的 `/opt/linger` 一致:
+然后进发行树跑起来,与镜像烘焙后的 `/opt/linger` 一致(这里的路径名是为了在镜像中保持上游品牌与logo):
 
 ```
 cd out/package/Linger-<version>-for-kanlinux
@@ -392,16 +411,13 @@ cd out/package/Linger-<version>-for-kanlinux
 `linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,所以
 `deploy.sh` 要先跑一次。
 
-`./scripts/build.sh package` also stages the bundled llama.cpp tools into the
-release tree's `bin/`, sourced from a local [ggml-hexagon](https://github.com/kan-linux/ggml-hexagon)
-x86-64 engine build (its `out/ggmlvulkan-x86-linux`, `$ORIGIN` RPATH).
-Clone ggml-hexagon next to this repo and run its
-`./scripts/build-run-ggmlvulkan-x86-linux.sh build`, or point
-`KAN_GGMLHEXAGON_PATH` / `KAN_GGMLHEXAGON_BIN` at an existing build. The
-resulting package is self-contained: `bin/llama-server` (the managed
-runtime), `bin/llama-cli`, `bin/llama-completion` and `bin/llama-bench` run
-with no library path and load only the bundled
-`libggml*`/`libllama*`/`libmtmd`/`libvulkan` beside them.
+`./scripts/build.sh package` also stages the bundled llama.cpp tools into the release tree's `bin/`, sourced from a local [ggml-hexagon](https://github.com/kan-linux/ggml-hexagon)
+
+x86-64 engine build (its `out/ggmlvulkan-x86-linux`, `$ORIGIN` RPATH). Clone ggml-hexagon next to this repo and run its
+`./scripts/build-run-ggmlvulkan-x86-linux.sh build`. 
+
+The resulting package is self-contained: `bin/llama-server` (the managed runtime), `bin/llama-cli`, `bin/llama-completion` and `bin/llama-bench` run
+with no library path and load only the bundled `libggml*`/`libllama*`/`libmtmd`/`libvulkan` beside them.
 
 #### Branches
 
