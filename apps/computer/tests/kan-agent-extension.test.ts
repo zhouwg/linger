@@ -68,6 +68,20 @@ describe("shellToolName", () => {
     expect(shellToolName("")).toBeUndefined();
     expect(shellToolName("# sys_inspect")).toBeUndefined();
   });
+
+  it("finds a tool name typed as a teamhub subcommand", () => {
+    expect(shellToolName("teamhub sys_inspect --action list_catalog")).toBe(
+      "sys_inspect",
+    );
+    expect(shellToolName("FOO=1 teamhub atomic_deploy --component go")).toBe(
+      "atomic_deploy",
+    );
+    // Only the subcommand position counts; a name in the content is a mention.
+    expect(
+      shellToolName("teamhub message send --content 'call sys_inspect'"),
+    ).toBeUndefined();
+    expect(shellToolName("teamhub message send sys_inspect")).toBeUndefined();
+  });
 });
 
 describe("kan-agent tool name guard", () => {
@@ -95,6 +109,16 @@ describe("kan-agent tool name guard", () => {
     const blocked = guard({
       toolName: "bash",
       input: { command: "echo ok\nsys_inspect --action list_catalog" },
+    } as never) as { block?: boolean; reason?: string };
+    expect(blocked.block).toBe(true);
+    expect(blocked.reason).toContain("sys_inspect is a tool");
+  });
+
+  it("refuses a tool name typed as a teamhub subcommand", () => {
+    const guard = firstHandler(captureHandlers(), "tool_call")!;
+    const blocked = guard({
+      toolName: "bash",
+      input: { command: "teamhub sys_inspect --action list_catalog" },
     } as never) as { block?: boolean; reason?: string };
     expect(blocked.block).toBe(true);
     expect(blocked.reason).toContain("sys_inspect is a tool");
@@ -134,6 +158,26 @@ describe("kan-agent tool name result fallback", () => {
         {
           type: "text",
           text: "/bin/bash: line 2: sys_inspect: command not found",
+        },
+      ],
+      details: undefined,
+      isError: true,
+    } as never) as { content: { text: string }[]; isError?: boolean };
+    expect(rewritten.isError).toBe(true);
+    expect(rewritten.content[0]?.text).toContain(
+      "sys_inspect is a tool, not a shell command",
+    );
+  });
+
+  it("rewrites a teamhub unknown-subcommand result into a tool-call refusal", () => {
+    const fallback = firstHandler(captureHandlers(), "tool_result")!;
+    const rewritten = fallback({
+      toolName: "bash",
+      input: { command: "teamhub sys_inspect --action list_catalog" },
+      content: [
+        {
+          type: "text",
+          text: 'teamhub: usage: Unknown command "sys_inspect". Run teamhub --help for the command list.',
         },
       ],
       details: undefined,

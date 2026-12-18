@@ -37,12 +37,20 @@ export function shellToolName(command: string): string | undefined {
   for (const line of command.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#")) continue;
-    for (const token of trimmed.split(/\s+/)) {
-      const bare = token.replace(/^['"`]+|['"`]+$/g, "");
+    const tokens = trimmed.split(/\s+/);
+    for (let i = 0; i < tokens.length; i += 1) {
+      const bare = tokens[i]!.replace(/^['"`]+|['"`]+$/g, "");
       if (bare === "") continue;
       if (TOOL_NAME_SET.has(bare)) return bare;
       // The first non-assignment token decides what the line runs.
-      if (!/^[A-Za-z_][A-Za-z_0-9]*=/.test(bare)) break;
+      if (!/^[A-Za-z_][A-Za-z_0-9]*=/.test(bare)) {
+        // `teamhub <tool>` runs the tool name as a teamhub subcommand, which
+        // TeamHub does not have; name it so the refusal can point at the tool.
+        const next = tokens[i + 1]?.replace(/^['"`]+|['"`]+$/g, "");
+        if (bare === "teamhub" && next !== undefined && TOOL_NAME_SET.has(next))
+          return next;
+        break;
+      }
     }
   }
   return undefined;
@@ -91,8 +99,10 @@ export function registerToolNameResultFallback(pi: ExtensionAPI): () => void {
     const text = event.content
       .map((block) => (block.type === "text" ? block.text : ""))
       .join("\n");
+    // "command not found" covers the bare name; `teamhub: usage: Unknown
+    // command "<name>"` is the same misroute one layer over.
     if (
-      !/(command not found|not recognized as an internal or external)/i.test(
+      !/(command not found|not recognized as an internal or external|unknown command)/i.test(
         text,
       )
     ) {
