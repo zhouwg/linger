@@ -52,3 +52,4 @@ __pycache__/
 out/
 .playwright-cli/
 output/
+*.swp

@@ -4,9 +4,10 @@ set -euo pipefail
 # Formats, lints and checks the English-only rule on the files a change adds
 # or modifies. Published built-in Skill versions are immutable and never
 # reformatted. Translation catalogs under apps/{web,desktop}/src/i18n/locales/,
-# the bilingual release changelog at docs/changelog/releases.json, and the
-# root README.md (internal team documentation) are formatted like any other
-# file and are the only places the English-only rule does not apply.
+# the bilingual release changelog at docs/changelog/releases.json, the
+# bilingual design documents matching docs/*.zh-CN.md, and the root README.md
+# (internal team documentation) are formatted like any other file and are the
+# only places the English-only rule does not apply.
 #
 # Usage: check-changed-files.sh <base> <head>   diff two commits (the gate)
 #        check-changed-files.sh <base> --worktree
@@ -65,10 +66,12 @@ while IFS= read -r -d '' file; do
       if [[ "$app_lints" == false ]]; then eslint_files+=("$file"); fi
       ;;
   esac
-  # Translation catalogs, the bilingual release changelog catalog, and the
-  # root README.md (internal team documentation).
+  # Translation catalogs, the bilingual release changelog catalog, the
+  # bilingual design documents, and the root README.md (internal team
+  # documentation). The zh-CN design documents are companion translations of
+  # English originals kept side by side, so their text is Chinese by design.
   case "$file" in
-    README.md | apps/web/src/i18n/locales/* | apps/desktop/src/i18n/locales/* | docs/changelog/releases.json) ;;
+    README.md | apps/web/src/i18n/locales/* | apps/desktop/src/i18n/locales/* | docs/changelog/releases.json | docs/*.zh-CN.md) ;;
     *) english_only_files+=("$file") ;;
   esac
 done < <(list_changed)

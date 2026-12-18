@@ -133,7 +133,9 @@ Wiki, Memory, and Voice services.
   only exceptions are the translation catalogs under
   `apps/web/src/i18n/locales/` (Web client), `apps/desktop/src/i18n/locales/`
   (desktop shell), the bilingual release changelog catalog at
-  `docs/changelog/releases.json`, and the root `README.md` (internal team
+  `docs/changelog/releases.json`, the bilingual design documents matching
+  `docs/*.zh-CN.md` (companion translations of an English original kept beside
+  them), and the root `README.md` (internal team
   documentation for this private repository); text in another language goes
   nowhere else.
   - NO: a test fixture with a literal Chinese sentence.
