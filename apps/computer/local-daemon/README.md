@@ -24,6 +24,8 @@ setting from existing Computer configuration on first load. Existing
   (Runner Gateway protocol 2).
 - `internal/linger`: Linger Gateway, device identity, process-instance lease,
   Registration, Context, Local MCP Relay, and Local Skill catalog adapters.
+- `internal/kanroot`: the narrow root helper's compiled allowlist and
+  privileged actions (`cmd/kan-root-helper`).
 
 The Go daemon must not own TeamHub records, Agent scheduling, Context authority,
 MCP policy, or Artifact publication. Those remain in TeamHub and Agent Service.
@@ -1265,6 +1267,38 @@ only shows that the source compiles; it does not replace native Windows
 acceptance. Multi-line arguments that the generic batch launcher cannot express
 fail explicitly. The official npm launcher calls Node directly; prompts still go
 through the standard-input protocol.
+
+## Root helper for catalog installs
+
+`kan-root-helper` (`cmd/kan-root-helper`, implemented in `internal/kanroot`) is
+the narrow root helper that places official catalog components under `/opt`
+(docs/0006-a-narrow-root-helper-places-installed-components.md). The Agent does
+every unprivileged part of an install itself and hands only the privileged tail
+to this binary through one passwordless sudoers rule — the Agent never holds
+root.
+
+It takes a component name and a version and derives every path from the
+allowlist compiled into itself at build time (regenerate with
+`go generate ./internal/kanroot` from `component-catalog.json`); it never
+accepts a path, a URL or a command, and no runtime file the caller can edit
+decides where root writes. The verbs are `place`, `rollback` and `remove`:
+
+- `place` points the component's install root at its store entry (a relative
+  symlink into `/var/lib/kan-agent/store`, displacing a real tree an image-bake
+  install left behind), applies the compiled system steps under `/etc`, `/usr`
+  and `/opt`, and refreshes their system indexes.
+- `rollback` re-points the install root at an earlier store entry; a component's
+  compiled system steps do not vary by version, so it is the same tail.
+- `remove` deletes the install root and the fixed system paths the compiled
+  steps create. Copy-tree payloads merged into `/usr` are left behind: the
+  user-owned store is never enumerated to decide what root deletes.
+
+Image bake owns three root-side artifacts together — the helper binary, the
+sudoers rule naming its absolute path (`/etc/sudoers.d/kan-root-helper`), and
+the ownership of `/var/lib/kan-agent` — installed by
+`root-helper/install-kan-root-helper.sh` in the release tree. A machine that
+skips that step gets none of them and the Agent's installs fail closed naming
+it; nothing falls back to a privileged Agent.
 
 ## Controlled desktop and browser tools
 

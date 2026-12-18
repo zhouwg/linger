@@ -250,6 +250,23 @@ build_computer_release() {
     log "build: Computer release → ${PROJECT_ROOT}/.linger-runtime/computer-release"
 }
 
+# kan-root-helper is a root-side artifact, not part of the runtime the stack
+# launches: the image bake installs it (root-helper/install-kan-root-helper.sh)
+# so the Agent can place catalog components without holding root (docs/0006).
+build_kan_root_helper() {
+    log "build: kan-root-helper"
+    mkdir -p "${RELEASE_PATH}/root-helper"
+    (
+        cd "${PROJECT_ROOT}/apps/computer/local-daemon"
+        CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
+            -o "${RELEASE_PATH}/root-helper/kan-root-helper" ./cmd/kan-root-helper
+    )
+    cp -a "${PROJECT_ROOT}/scripts/install-kan-root-helper.sh" \
+        "${RELEASE_PATH}/root-helper/install-kan-root-helper.sh"
+    chmod +x "${RELEASE_PATH}/root-helper/install-kan-root-helper.sh"
+    log "build: kan-root-helper → ${RELEASE_PATH}/root-helper"
+}
+
 write_launcher() {
     log "build: writing launcher"
     cat > "${RELEASE_PATH}/linger" <<'LAUNCHER'
@@ -402,6 +419,7 @@ build() {
     build_node_services
     build_web
     build_computer_release
+    build_kan_root_helper
     assemble_release_tree
 }
 
@@ -1060,6 +1078,12 @@ package_release() {
     cp -a "${PROJECT_ROOT}/scripts/cleanup.sh" "${pkg_tree}/cleanup.sh"
     chmod +x "${pkg_tree}/cleanup.sh"
 
+    # Root-side artifacts for the image bake; not launched by the stack.
+    [ -x "${RELEASE_PATH}/root-helper/kan-root-helper" ] \
+        || die "no kan-root-helper at ${RELEASE_PATH}/root-helper; run scripts/build.sh build first"
+    log "package: kan-root-helper"
+    cp -a "${RELEASE_PATH}/root-helper" "${pkg_tree}/root-helper"
+
     printf '%s\n' "${VERSION}" > "${pkg_tree}/config/VERSION"
     cat > "${pkg_tree}/config/README.txt" <<EOF
 Linger ${VERSION} — release tree (scripts/build.sh package)
@@ -1107,6 +1131,13 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
   services/    Node Services bundles + production externals (no voice)
   web/         static Web bundle + bundled static host
   computer-release/  /install payload (daemon + computer tools; no pinned Node)
+  root-helper/   kan-root-helper binary + install-kan-root-helper.sh, the
+               image bake's root-side step: as root, run
+               ./root-helper/install-kan-root-helper.sh --user <desktop-user>
+               to install the helper, its sudoers rule and the ownership of
+               /var/lib/kan-agent together. Without it the Agent's component
+               installs fail closed (it never falls back to a privileged
+               Agent).
   config/      VERSION, this note, optional linger.env
   LICENSE, NOTICE         Linger's license and notices (upstream, verbatim)
   LICENSE.llama.cpp       the bundled llama.cpp runtime's license (MIT)
