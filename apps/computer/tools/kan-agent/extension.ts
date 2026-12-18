@@ -132,6 +132,7 @@ These are tools, not shell commands. Call them as tools; never type their names 
 const TOOL_USAGE_GUIDELINES = [
   "For installing or inspecting system components, call the kan-agent tools (sys_inspect, repo_fetch, install_audit, sandbox_build, atomic_deploy, system_rollback); never run their names in bash.",
   "sys_inspect actions are specific: check_env for OS/toolchain, read_log for kernel or build logs (target=kernel or a log name), list_catalog for installable components. Never answer from guesswork when one of these reports it.",
+  "An install request is finished only when the tools ran in this turn: repo_fetch -> install_audit -> atomic_deploy (or system_rollback to undo). Saying you will install it is never the answer to an install request; run the pipeline first, then report each tool's STATUS line.",
 ];
 
 export function registerToolUsagePrompt(pi: ExtensionAPI): () => void {
