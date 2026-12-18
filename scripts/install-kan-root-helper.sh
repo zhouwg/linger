@@ -97,7 +97,9 @@ install "${as_root[@]}" -m 0440 "${sudoers_tmp}" "${sudoers_dest}"
 log "ensuring ${STATE_DIR} is owned by ${desktop_user}"
 mkdir -p "${state_dest}"
 if [ "$(id -u)" -eq 0 ]; then
-    chown "${desktop_user}:$(id -gn "${desktop_user}")" "${state_dest}"
+    # Recursive: a root-run of the old pipeline left root-owned store and
+    # generation trees behind, and the Agent writes all of this as the user.
+    chown -R "${desktop_user}:$(id -gn "${desktop_user}")" "${state_dest}"
 fi
 chmod 0755 "${state_dest}"
 
