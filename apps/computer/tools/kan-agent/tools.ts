@@ -342,7 +342,7 @@ export function createKanAgentTools(): ToolDefinition[] {
       parameters: sysInspectParams,
       async execute(_toolCallId, params: SysInspectParams) {
         if (params.action === "check_env") {
-          const outcome = await checkEnv(paths);
+          const outcome = await checkEnv();
           return {
             content: [{ type: "text", text: outcome.text }],
             details: outcome.details,

@@ -154,9 +154,25 @@ export function assertSafeToRemove(
   }
 }
 
-/** Free-space preflight verdict (install-prebuilts.sh: about 10G on the /opt filesystem). */
+/**
+ * Capacity of the filesystem that holds `dir`, in MiB. `check_env` reports this for the
+ * root (the machine's disk); `checkFreeSpace` measures the /opt filesystem for installs.
+ */
+export function diskUsage(dir: string): { totalMb: number; availMb: number } {
+  const fs = statfsSync(dir);
+  return {
+    totalMb: Math.floor((fs.blocks * fs.bsize) / (1024 * 1024)),
+    availMb: Math.floor((fs.bavail * fs.bsize) / (1024 * 1024)),
+  };
+}
+
+/**
+ * Free-space preflight verdict (install-prebuilts.sh: about 10G on the /opt filesystem).
+ * A pure gate: the capacity it measures is the install target's, so it is reported only
+ * through a failure reason. "How big is the disk" is check_env's question, answered on /.
+ */
 export type FreeSpaceCheck =
-  | { kind: "ok"; availMb: number; totalMb: number }
+  | { kind: "ok" }
   | { kind: "failed"; reason: string };
 
 /**
@@ -170,16 +186,14 @@ export function checkFreeSpace(
 ): FreeSpaceCheck {
   const dir = nearestExisting(join(paths.root, "/opt"));
   try {
-    const fs = statfsSync(dir);
-    const availMb = Math.floor((fs.bavail * fs.bsize) / (1024 * 1024));
-    const totalMb = Math.floor((fs.blocks * fs.bsize) / (1024 * 1024));
+    const { availMb } = diskUsage(dir);
     if (availMb < needMb) {
       return {
         kind: "failed",
         reason: `not enough free disk space on ${dir}: ${availMb} MiB free, need about ${needMb} MiB`,
       };
     }
-    return { kind: "ok", availMb, totalMb };
+    return { kind: "ok" };
   } catch (e) {
     return {
       kind: "failed",

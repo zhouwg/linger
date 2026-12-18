@@ -8,7 +8,7 @@
  *   cannot grow arguments and nothing user-supplied reaches a command line.
  * - read_log serves only regular files whose resolved path stays inside the Kan-Agent state
  *   dir; kernel messages come from dmesg or the journal with fixed argv, never from reading
- *   /proc or /dev.
+ *   /proc or /dev, and always filtered to warning severity and worse.
  * - Every body is bounded so one inspection cannot flood the model's context.
  */
 
@@ -30,7 +30,7 @@ import {
 } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
-import { checkFreeSpace, type KanPaths, UnsafePathError } from "./root.ts";
+import { diskUsage, type KanPaths, UnsafePathError } from "./root.ts";
 
 const run = promisify(execFile);
 
@@ -136,7 +136,7 @@ function osDistribution(): string {
  * Read-only environment and toolchain report. Deliberately structured as fixed
  * sections so a small model can quote a line instead of parsing prose.
  */
-export async function checkEnv(paths: KanPaths): Promise<{
+export async function checkEnv(): Promise<{
   text: string;
   details: Record<string, unknown>;
 }> {
@@ -153,11 +153,19 @@ export async function checkEnv(paths: KanPaths): Promise<{
   }
   const toolchainLines = toolchain.map((t) => `- ${t.name}: ${t.version}`);
 
-  const disk = checkFreeSpace(paths, 0);
-  const diskLine =
-    disk.kind === "ok"
-      ? `- disk on /opt: ${disk.totalMb} MiB total, ${disk.availMb} MiB free`
-      : `- disk on /opt: ${disk.reason}`;
+  // The machine's disk, not the install target's: "how big is the disk" is asked about
+  // the box, and /opt is only where components land. checkFreeSpace answers that one.
+  let diskLine: string;
+  let diskTotalMb: number | null = null;
+  let diskAvailMb: number | null = null;
+  try {
+    const disk = diskUsage("/");
+    diskTotalMb = disk.totalMb;
+    diskAvailMb = disk.availMb;
+    diskLine = `- disk on /: ${disk.totalMb} MiB total, ${disk.availMb} MiB free`;
+  } catch (e) {
+    diskLine = `- disk on /: cannot determine (${(e as Error).message})`;
+  }
 
   const text = [
     "STATUS: OK",
@@ -188,8 +196,8 @@ export async function checkEnv(paths: KanPaths): Promise<{
       arch: arch(),
       cpu_count: cpus().length,
       totalmem_bytes: totalmem(),
-      disk_avail_mb: disk.kind === "ok" ? disk.availMb : null,
-      disk_total_mb: disk.kind === "ok" ? disk.totalMb : null,
+      disk_avail_mb: diskAvailMb,
+      disk_total_mb: diskTotalMb,
       toolchain,
     },
   };
@@ -267,18 +275,33 @@ function resolveLogFile(paths: KanPaths, target: string): string {
 }
 
 /**
- * Kernel messages through fixed argv only. dmesg is the direct source but
- * kernel.dmesg_restrict=1 denies it to an unprivileged desktop user, so fall
- * back to the journal, which reads the same ring without the capability.
- * The journal's kernel filter is spelled `-k`: systemd renamed the long form
- * from `--kernel` to `--dmesg`, so only the short option is portable.
+ * Kernel messages through fixed argv only, filtered to warning severity and worse so
+ * one inspection serves errors instead of boot noise a model then has to sift. Every
+ * attempt applies the same filter: dmesg `--level` takes explicit level names, the
+ * journal's `-p` is a floor. dmesg is the direct source but kernel.dmesg_restrict=1
+ * denies it to an unprivileged desktop user, so fall back to the journal, which reads
+ * the same ring without the capability. The journal's kernel filter is spelled `-k`:
+ * systemd renamed the long form from `--kernel` to `--dmesg`, so only the short option
+ * is portable. An unfiltered attempt is not offered: it would make the report's
+ * severity depend on which source answered.
  */
 async function readKernelLog(): Promise<{ text: string; source: string }> {
   const attempts: Array<[string, string[], string]> = [
-    ["dmesg", ["--level=err,warn", "--color=never"], "dmesg (err+warn)"],
-    ["dmesg", [], "dmesg"],
-    ["journalctl", ["-k", "--no-pager", "-n", "80"], "journal (-k)"],
-    ["journalctl", ["--dmesg", "--no-pager", "-n", "80"], "journal (--dmesg)"],
+    [
+      "dmesg",
+      ["--level=emerg,alert,crit,err,warn", "--color=never"],
+      "dmesg, warning and worse",
+    ],
+    [
+      "journalctl",
+      ["-k", "--no-pager", "-n", "80", "-p", "warning"],
+      "journal -k, warning and worse",
+    ],
+    [
+      "journalctl",
+      ["--dmesg", "--no-pager", "-n", "80", "-p", "warning"],
+      "journal --dmesg, warning and worse",
+    ],
   ];
   const errors: string[] = [];
   for (const [bin, args, label] of attempts) {

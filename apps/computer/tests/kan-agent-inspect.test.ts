@@ -42,7 +42,7 @@ describe("checkEnv", () => {
   it("reports system and toolchain without dumping the environment", async () => {
     process.env.KAN_SECRET_TOKEN = "super-secret-value";
     stageRoot();
-    const { text, details } = await checkEnv(resolveKanPaths());
+    const { text, details } = await checkEnv();
     expect(text).toContain("STATUS: OK");
     expect(text).toContain("## System");
     expect(text).toContain("## Toolchain");
@@ -54,10 +54,13 @@ describe("checkEnv", () => {
     expect(text).not.toContain("KAN_SECRET_TOKEN");
     // PATH is allowlisted; secrets are not.
     expect(text).toContain("- PATH:");
-    // The disk line carries the total too: "how big is the disk" is otherwise
-    // unanswerable from a free-space-only line.
-    expect(text).toMatch(/^- disk on \S+: \d+ MiB total, \d+ MiB free$/m);
+    // The disk is the machine's root filesystem, not the /opt install target,
+    // and it carries the total: "how big is the disk" is otherwise unanswerable.
+    const diskLine = text.split("\n").find((l) => l.startsWith("- disk on "));
+    expect(diskLine).toMatch(/^- disk on \/: \d+ MiB total, \d+ MiB free$/);
+    expect(diskLine).not.toContain("/opt");
     expect(details.action).toBe("check_env");
+    expect(details.disk_total_mb).toBeGreaterThan(0);
     expect(Array.isArray(details.toolchain)).toBe(true);
     delete process.env.KAN_SECRET_TOKEN;
   });
@@ -119,10 +122,11 @@ describe("readLog", () => {
     const read = await readLog(resolveKanPaths(), "kernel");
     expect(read.text).toContain("STATUS: OK");
     expect(read.text).toContain("action: read_log");
-    // The source line names what actually answered (dmesg or the journal),
-    // never a hardcoded one, so a small model does not quote the wrong tool.
-    expect(read.text).toMatch(/^source: kernel \(.+\)$/m);
+    // The source line names what actually answered (dmesg or the journal) and the
+    // severity filter, so the report never depends on which one won for its scope.
+    expect(read.text).toMatch(/^source: kernel \(.+, warning and worse\)$/m);
     expect(read.details.source).toBe("kernel");
     expect(typeof read.details.kernel_source).toBe("string");
+    expect(read.details.kernel_source).toMatch(/warning and worse$/);
   });
 });
