@@ -217,7 +217,9 @@ describe("kan-agent tool name result fallback", () => {
 });
 
 describe("kan-agent tool usage prompt", () => {
-  it("adds a usage section and guidelines to the run's system prompt", () => {
+  it("carries the whole contract in the section the host actually renders", () => {
+    // This host renders a custom sectioned prompt; pi drops promptGuidelines
+    // outside its own default prompt, so the section is the only channel.
     const prompt = firstHandler(captureHandlers(), "before_agent_start")!;
     const systemPromptOptions: {
       sections: Record<string, string>;
@@ -233,18 +235,13 @@ describe("kan-agent tool usage prompt", () => {
       systemPrompt: "",
       systemPromptOptions,
     } as never);
-    expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
-      "sys_inspect action=check_env",
+    const section = systemPromptOptions.sections["kan-agent-tools"]!;
+    expect(section).toContain("sys_inspect action=check_env");
+    expect(section).toContain("never type their names into bash");
+    expect(section).toContain(
+      "finished only when these tools ran in this turn",
     );
-    expect(systemPromptOptions.sections["kan-agent-tools"]).toContain(
-      "never type their names into bash",
-    );
-    expect(systemPromptOptions.promptGuidelines).toContain("existing");
-    expect(
-      systemPromptOptions.promptGuidelines.some((line) =>
-        line.includes("call the kan-agent tools"),
-      ),
-    ).toBe(true);
+    expect(systemPromptOptions.promptGuidelines).toEqual(["existing"]);
   });
 });
 

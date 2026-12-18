@@ -127,14 +127,14 @@ repo_fetch, install_audit, source_patch, sandbox_build, atomic_deploy, system_ro
 - Environment or toolchain: sys_inspect action=check_env.
 - Kernel messages or build/audit logs: sys_inspect action=read_log (target=kernel or a log name; omit target to list logs).
 - Undo a bad deploy: system_rollback.
+- An install request is finished only when these tools ran in this turn: repo_fetch -> install_audit -> atomic_deploy (or system_rollback to undo). A reply promising to install is never the end of the turn — call the first tool right after any short acknowledgment and report each tool's STATUS line.
+- Never answer from guesswork when one of these tools can report it.
 These are tools, not shell commands. Call them as tools; never type their names into bash.`;
 
-const TOOL_USAGE_GUIDELINES = [
-  "For installing or inspecting system components, call the kan-agent tools (sys_inspect, repo_fetch, install_audit, sandbox_build, atomic_deploy, system_rollback); never run their names in bash.",
-  "sys_inspect actions are specific: check_env for OS/toolchain, read_log for kernel or build logs (target=kernel or a log name), list_catalog for installable components. Never answer from guesswork when one of these reports it.",
-  "An install request is finished only when the tools ran in this turn: repo_fetch -> install_audit -> atomic_deploy (or system_rollback to undo). Saying you will install it is never the answer to an install request; run the pipeline first, then report each tool's STATUS line.",
-];
-
+// Everything the model must read lives in the section, not in
+// promptGuidelines: this host renders a custom sectioned prompt, and pi
+// builds its "rules" section (the only place guidelines are rendered) solely
+// for pi's own default prompt. Guidelines set here never reach the model.
 export function registerToolUsagePrompt(pi: ExtensionAPI): () => void {
   return pi.on("before_agent_start", (event) => {
     const options = event.systemPromptOptions;
@@ -142,10 +142,6 @@ export function registerToolUsagePrompt(pi: ExtensionAPI): () => void {
       ...options.sections,
       "kan-agent-tools": TOOL_USAGE_SECTION,
     };
-    options.promptGuidelines = [
-      ...options.promptGuidelines,
-      ...TOOL_USAGE_GUIDELINES,
-    ];
     return undefined;
   });
 }
