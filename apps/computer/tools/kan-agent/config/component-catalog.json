@@ -10,9 +10,9 @@
     "The model supplies only component and version. The catalog resolves everything else; a model-supplied URL is never accepted for source_type=binary.",
     "image_class carries the install-prebuilts.sh split: in-image components ship with the OS and are updated in place, optional components are installed on demand.",
     "deploy_profile carries each component's setup_*_config placement as data; atomic_deploy executes it and snapshots system files for rollback.",
-    "free_space_preflight_mb is the substrate disk preflight (about 10G, matching install-prebuilts.sh): enforced before fetch and before deploy."
+    "free_space_preflight_mb is the substrate disk preflight (sized for one component's tarball and extracted tree): enforced before fetch and before deploy."
   ],
-  "free_space_preflight_mb": 10240,
+  "free_space_preflight_mb": 3072,
   "components": [
     {
       "name": "go",

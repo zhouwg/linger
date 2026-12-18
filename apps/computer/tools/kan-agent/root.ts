@@ -167,7 +167,7 @@ export function diskUsage(dir: string): { totalMb: number; availMb: number } {
 }
 
 /**
- * Free-space preflight verdict (install-prebuilts.sh: about 10G on the /opt filesystem).
+ * Free-space preflight verdict (the catalog's free_space_preflight_mb on the /opt filesystem).
  * A pure gate: the capacity it measures is the install target's, so it is reported only
  * through a failure reason. "How big is the disk" is check_env's question, answered on /.
  */

@@ -132,11 +132,15 @@ export interface CatalogEntry {
 
 /** Options the catalog file carries besides the component list. */
 export interface CatalogOptions {
-  /** Free-space preflight on the install filesystem, in MiB (install-prebuilts.sh: ~10G). */
+  /**
+   * Free-space preflight on the install filesystem, in MiB. Sized for one component's
+   * tarball and extracted tree — install-prebuilts.sh asked for ~10G because it installed
+   * the whole set in one run.
+   */
   free_space_preflight_mb: number;
 }
 
-const DEFAULT_FREE_SPACE_PREFLIGHT_MB = 10240;
+const DEFAULT_FREE_SPACE_PREFLIGHT_MB = 3072;
 
 interface CatalogFile {
   schema_version: string;
