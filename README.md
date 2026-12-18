@@ -437,9 +437,10 @@ with no library path and load only the bundled
 ```
  git remote add kan-agent git@github.com:kan-linux/kan-agent.git
 
- git remote add linger git@github.com:kan-linux/linger.git
+ git remote add upstream  git@github.com:simplexai-labs/linger
 
- git remote add upstream git@github.com:simplexai-labs/linger
+ (这里是我自己个人github账号下的linger fork,便于我向上游提交PR, 如果团队成员没有向上游提交PR的计划,这一步不用做)
+ git remote add linger    git@github.com:zhouwg/linger.git
 
 ```
 
@@ -448,13 +449,13 @@ with no library path and load only the bundled
 ```
  git branch -v
  git remote -v
- git push kan-agent linger-for-kanlinux
+ git push kan-agent kan-agent
 ```
 
 3. 同步kan-linux私有仓库kan-agent的默认分支与本地仓库/工作区的默认分支
 
 ```
- git pull kan-agent linger-for-kanlinux
+ git pull kan-agent kan-agent
 ```
 
 4. 从本地仓库/工作区 同步 simplexai-labs公开仓库linger的默认分支
@@ -479,7 +480,7 @@ git merge upstream/main
 
 git push kan-agent main (推送到kan-linux私有仓库kan-agent的main分支)
 
-git push linger main (推送到kan-linux公开仓库linger的main分支)
+git push linger main (推送我打算向上游提交PR的个人github账号下的linger 仓库 main分支)
 
 ```
 
