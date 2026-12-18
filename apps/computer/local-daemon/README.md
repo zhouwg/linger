@@ -1284,14 +1284,21 @@ accepts a path, a URL or a command, and no runtime file the caller can edit
 decides where root writes. The verbs are `place`, `rollback` and `remove`:
 
 - `place` points the component's install root at its store entry (a relative
-  symlink into `/var/lib/kan-agent/store`, displacing a real tree an image-bake
-  install left behind), applies the compiled system steps under `/etc`, `/usr`
-  and `/opt`, and refreshes their system indexes.
+  symlink into `/var/lib/kan-agent/store`), applies the compiled system steps
+  under `/etc`, `/usr` and `/opt`, and refreshes their system indexes. A real
+  tree an image-bake install left behind is shelved under
+  `/var/lib/kan-agent/displaced/<component>/`, never destroyed — an adopt that
+  dies halfway puts it back.
 - `rollback` re-points the install root at an earlier store entry; a component's
   compiled system steps do not vary by version, so it is the same tail.
-- `remove` deletes the install root and the fixed system paths the compiled
-  steps create. Copy-tree payloads merged into `/usr` are left behind: the
-  user-owned store is never enumerated to decide what root deletes.
+- `remove` takes the managed install away: a store link is unlinked and the
+  image-bake tree it displaced comes back (with the compiled config), so the
+  undo of a failed first deploy lands on what stood there before. A real tree
+  is shelved rather than destroyed; a store-only component simply goes, along
+  with the fixed system paths the compiled steps create. Copy-tree payloads
+  merged into `/usr` are left behind: the user-owned store is never enumerated
+  to decide what root deletes. Only the newest shelf per component is kept;
+  reclaiming the space is `sudo rm -Rf /var/lib/kan-agent/displaced/<component>`.
 
 Image bake owns three root-side artifacts together — the helper binary, the
 sudoers rule naming its absolute path (`/etc/sudoers.d/kan-root-helper`), and

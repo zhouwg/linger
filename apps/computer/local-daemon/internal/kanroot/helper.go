@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,11 +56,14 @@ func (h *Helper) Rollback(component, version string) ([]string, error) {
 	return h.applyVersion("rollback", component, version)
 }
 
-// Remove deletes the component's install root and the fixed system paths its
-// compiled steps create. It covers the leftover real /opt tree of an image-bake
-// install and the undo of a deploy that never verified. Copy-tree payloads
-// merged into /usr are left behind on purpose: enumerating the user-owned store
-// to decide what root deletes would let a planted name aim that deletion.
+// Remove takes the component's managed install root away. A store link is
+// unlinked and the image-bake tree it displaced comes back — so the undo of a
+// failed first deploy lands on the tree that stood there before. A real tree is
+// shelved under the state directory rather than destroyed, and a store-only
+// component simply goes, along with the fixed system paths its compiled steps
+// create. Copy-tree payloads merged into /usr are left behind on purpose:
+// enumerating the user-owned store to decide what root deletes would let a
+// planted name aim that deletion.
 func (h *Helper) Remove(component string) ([]string, error) {
 	comp, err := lookup(h.table, component)
 	if err != nil {
@@ -67,10 +71,52 @@ func (h *Helper) Remove(component string) ([]string, error) {
 	}
 	var notes []string
 	installRoot := h.fsPath(comp.InstallRoot)
-	if err := h.removeTree(installRoot); err != nil {
+	if !strings.HasPrefix(installRoot, h.fsPath("/opt")+"/") {
+		return nil, fmt.Errorf("remove %s: unsafe install root %q", component, installRoot)
+	}
+
+	restored := false
+	switch info, err := os.Lstat(installRoot); {
+	case err == nil && info.Mode()&os.ModeSymlink != 0:
+		if err := os.Remove(installRoot); err != nil {
+			return nil, fmt.Errorf("remove %s: %w", component, err)
+		}
+		notes = append(notes, "install root removed: "+comp.InstallRoot)
+		back, err := h.restoreShelved(component, installRoot)
+		if err != nil {
+			return nil, fmt.Errorf("remove %s: %w", component, err)
+		}
+		if back {
+			restored = true
+			notes = append(notes, "image-bake tree restored: "+comp.InstallRoot)
+		}
+	case err == nil:
+		// A real tree (an image-bake install) is shelved, never destroyed.
+		where, err := h.moveAsideIfReal(component, installRoot)
+		if err != nil {
+			return nil, fmt.Errorf("remove %s: %w", component, err)
+		}
+		notes = append(notes, "install root shelved: "+comp.InstallRoot+" -> "+where)
+	case os.IsNotExist(err):
+		notes = append(notes, "install root already absent: "+comp.InstallRoot)
+	default:
 		return nil, fmt.Errorf("remove %s: %w", component, err)
 	}
-	notes = append(notes, "install root removed: "+comp.InstallRoot)
+
+	if restored {
+		// The restored tree keeps this component's compiled config, which is
+		// what its image-bake install carried too.
+		stepNotes, hooks, err := h.applySystem(comp, installRoot)
+		if err != nil {
+			return notes, fmt.Errorf("remove %s: %w", component, err)
+		}
+		notes = append(notes, stepNotes...)
+		hookNotes, err := h.runHooks(hooks)
+		if err != nil {
+			return notes, fmt.Errorf("remove %s: %w", component, err)
+		}
+		return append(notes, hookNotes...), nil
+	}
 
 	var hooks []string
 	for _, step := range comp.System {
@@ -134,15 +180,48 @@ func (h *Helper) applyVersion(verb, component, version string) ([]string, error)
 	installRoot := h.fsPath(comp.InstallRoot)
 
 	var notes []string
-	if err := h.displaceRealTree(installRoot); err != nil {
+	shelved, err := h.moveAsideIfReal(component, installRoot)
+	if err != nil {
 		return nil, fmt.Errorf("%s %s %s: %w", verb, component, version, err)
 	}
+	if shelved != "" {
+		notes = append(notes, "image-bake tree shelved: "+comp.InstallRoot+" -> "+shelved)
+	}
+	// Past the shelving, a failure must put the tree back: an adopt that dies
+	// halfway may not leave the machine without its component.
+	fail := func(err error) ([]string, error) {
+		back, restoreErr := h.restoreShelved(component, installRoot)
+		switch {
+		case restoreErr != nil:
+			return notes, fmt.Errorf("%s %s %s: %v (shelved tree could not be restored: %v)", verb, component, version, err, restoreErr)
+		case back:
+			notes = append(notes, "image-bake tree restored: "+comp.InstallRoot)
+		}
+		return notes, fmt.Errorf("%s %s %s: %w", verb, component, version, err)
+	}
+
 	if err := flipSymlink(store, installRoot); err != nil {
-		return nil, fmt.Errorf("%s %s %s: %w", verb, component, version, err)
+		return fail(err)
 	}
 	notes = append(notes, "install root: "+comp.InstallRoot+" -> "+store)
 
-	var hooks []string
+	stepNotes, hooks, err := h.applySystem(comp, installRoot)
+	if err != nil {
+		return fail(err)
+	}
+	notes = append(notes, stepNotes...)
+
+	hookNotes, err := h.runHooks(hooks)
+	if err != nil {
+		return fail(err)
+	}
+	return append(notes, hookNotes...), nil
+}
+
+// applySystem writes the compiled system steps and collects the index hooks to
+// refresh afterwards.
+func (h *Helper) applySystem(comp Component, installRoot string) ([]string, []string, error) {
+	var notes, hooks []string
 	for _, step := range comp.System {
 		if hook, ok := step.(HookStep); ok {
 			hooks = append(hooks, hook.Hook)
@@ -151,16 +230,11 @@ func (h *Helper) applyVersion(verb, component, version string) ([]string, error)
 		}
 		stepNotes, err := h.applyStep(comp, step, installRoot)
 		if err != nil {
-			return notes, fmt.Errorf("%s %s %s: %w", verb, component, version, err)
+			return notes, hooks, err
 		}
 		notes = append(notes, stepNotes...)
 	}
-
-	hookNotes, err := h.runHooks(hooks)
-	if err != nil {
-		return notes, fmt.Errorf("%s %s %s: %w", verb, component, version, err)
-	}
-	return append(notes, hookNotes...), nil
+	return notes, hooks, nil
 }
 
 // applyStep writes one non-hook system step. Every target passes the
@@ -283,49 +357,107 @@ func (h *Helper) applyStep(comp Component, step Step, installRoot string) ([]str
 	}
 }
 
-// removeTree deletes one install root whatever shape it has: a symlink into the
-// store, or a real tree. Only the declared root goes — it is the unit the store
-// replaces.
-func (h *Helper) removeTree(installRoot string) error {
-	if !strings.HasPrefix(installRoot, h.fsPath("/opt")+"/") {
-		return fmt.Errorf("unsafe install root %q: not under /opt", installRoot)
-	}
-	info, err := os.Lstat(installRoot)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return os.Remove(installRoot)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("refusing to remove non-directory install root %s", installRoot)
-	}
-	makeWritableTree(installRoot)
-	return os.RemoveAll(installRoot)
+// shelvedDir is where a displaced image-bake tree waits for its restore: under
+// the state directory, never destroyed.
+func (h *Helper) shelvedDir(component string) string {
+	return filepath.Join(h.stateDir(), "displaced", component)
 }
 
-// displaceRealTree clears what stands where the symlink flip has to land: a
-// symlink is left for rename to replace atomically, a real tree is deleted.
-func (h *Helper) displaceRealTree(installRoot string) error {
+// moveAsideIfReal shelves a real tree standing at the install root and reports
+// where it went ("" when nothing stood there). A symlink is left for the flip's
+// rename to replace; a real tree is renamed, never deleted — the adoption path
+// must not destroy the only copy of an image-bake install. Only the newest
+// shelf per component is kept: the latest pre-state is the recovery anchor.
+func (h *Helper) moveAsideIfReal(component, installRoot string) (string, error) {
 	info, err := os.Lstat(installRoot)
 	if os.IsNotExist(err) {
-		return nil
+		return "", nil
 	}
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", nil
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("refusing to displace non-directory install root %s", installRoot)
+	}
+	dir := h.shelvedDir(component)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	name := time.Now().UTC().Format("20060102T150405.000000000Z")
+	destination := filepath.Join(dir, name)
+	// rename(2) refuses a directory that is not itself writable, whatever the
+	// parent says. Give the top directory its write bit back — only the top:
+	// the tree keeps the modes it had, and a bake tree is already 0755.
+	if err := os.Chmod(installRoot, info.Mode()|0o200); err != nil {
+		return "", fmt.Errorf("cannot shelve %s: %w", installRoot, err)
+	}
+	if err := os.Rename(installRoot, destination); err != nil {
+		return "", fmt.Errorf("cannot shelve %s as %s, refusing to delete it: %w", installRoot, destination, err)
+	}
+	if err := pruneShelved(dir, name); err != nil {
+		return destination, err
+	}
+	return destination, nil
+}
+
+// restoreShelved puts the shelved image-bake tree back at the install root and
+// reports whether it did. A shelf that is no longer a real directory is left
+// alone — root never moves caller-shaped content into /opt.
+func (h *Helper) restoreShelved(component, installRoot string) (bool, error) {
+	dir := h.shelvedDir(component)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	slices.Sort(names)
+	source := filepath.Join(dir, names[len(names)-1])
+	info, err := os.Lstat(source)
+	if err != nil {
+		return false, err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return false, nil
+	}
+	switch standing, err := os.Lstat(installRoot); {
+	case err == nil && standing.Mode()&os.ModeSymlink != 0:
+		// rename(2) will not put a directory over a symlink; the link is this
+		// helper's own placement and goes.
+		if err := os.Remove(installRoot); err != nil {
+			return false, err
+		}
+	case err == nil:
+		return false, fmt.Errorf("refusing to restore over existing %s", installRoot)
+	case !os.IsNotExist(err):
+		return false, err
+	}
+	if err := os.Rename(source, installRoot); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func pruneShelved(dir, keep string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("refusing to remove non-directory install root %s", installRoot)
-	}
-	makeWritableTree(installRoot)
-	if err := os.RemoveAll(installRoot); err != nil {
-		return err
+	for _, entry := range entries {
+		if entry.Name() == keep {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
 	}
 	return nil
 }
