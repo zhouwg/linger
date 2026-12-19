@@ -1,5 +1,5 @@
 /**
- * Machine-side local model runtime: brings up the release tree's llama-server on a
+ * Machine-side local model runtime: brings up the machine's llama-server on a
  * .gguf the user names, so Settings › Models can wire the model source in one step.
  *
  * The launch settings are the ones kan-agent settled on (HLD §4.3): CPU-only by
@@ -268,17 +268,21 @@ export function resolveLaunchModel(stateDir, env = process.env) {
   return isFile(model) ? model : undefined;
 }
 
-/**
- * Where the release tree keeps its llama-server: an explicit override, else
- * bin/ beside the web host (…/web/local-host.mjs → …/bin/llama-server).
- */
+/** The release tree root: …/web/local-model-host.mjs → …/. */
 export function resolveTreeDir() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..");
 }
 
+/**
+ * Which llama-server to run: an explicit override, else the one the release
+ * tree carries in bin/, else the OS's on PATH (kan-linux ships llama.cpp in
+ * /usr/bin and the release tree bundles none).
+ */
 export function llamaServerBinary(env = process.env) {
   if (env.LINGER_LLAMA_BIN) return resolve(env.LINGER_LLAMA_BIN);
-  return join(resolveTreeDir(), "bin", "llama-server");
+  const bundled = join(resolveTreeDir(), "bin", "llama-server");
+  if (isFile(bundled)) return bundled;
+  return findOnPath("llama-server", env.PATH) ?? bundled;
 }
 
 function readPid(pidPath) {
@@ -404,7 +408,7 @@ export async function ensureLocalModelServer(options) {
   const serverPath = llamaServerBinary(env);
   if (!isFile(serverPath)) {
     throw new Error(
-      `llama-server not found at ${serverPath}; the release tree must carry it in bin/`,
+      `llama-server not found at ${serverPath}; kan-linux ships it in /usr/bin (PATH), or the release tree must carry it in bin/`,
     );
   }
   if (!isFile(modelPath)) {
@@ -600,6 +604,15 @@ function isFile(path) {
   } catch {
     return false;
   }
+}
+
+function findOnPath(name, pathVar = "") {
+  for (const dir of String(pathVar).split(":")) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    if (isFile(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /**

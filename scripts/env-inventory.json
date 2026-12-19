@@ -47,7 +47,7 @@
     },
     "local-model": {
       "owner": "code-default",
-      "description": "Where the web static host and its local-model runtime find the bundled llama-server, which port it serves, and where its launch state lives. Code defaults resolve the release tree's bin/llama-server, port 8125 and the stack state directory, so it is not listed in .env.example; the stack's launcher exports the state directory it chose.",
+      "description": "Where the web static host and its local-model runtime find the llama-server binary, which port it serves, and where its launch state lives. Code defaults resolve the release tree's bin/llama-server, else the OS's on PATH (kan-linux ships llama.cpp in /usr/bin), port 8125 and the stack state directory, so it is not listed in .env.example; the stack's launcher exports the state directory it chose.",
       "names": [
         "LINGER_LLAMA_BIN",
         "LINGER_LLAMA_MODEL",

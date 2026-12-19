@@ -29,8 +29,9 @@
 # Node Services still resolves workspace packages from this checkout, so the
 # development tree is runnable in place on a developer machine. `package`
 # produces the self-contained tree the OS ships (system Node, no voice, no
-# Electron, no bundled PostgreSQL) plus the managed llama-server runtime
-# staged from the ggml-hexagon x86-64 engine build.
+# Electron, no bundled PostgreSQL) that runs the OS's built-in llama.cpp:
+# the release tree carries no llama.cpp runtime of its own, and llama-server
+# resolves LINGER_LLAMA_BIN -> tree bin/ -> PATH (kan-linux ships it in /usr/bin).
 #
 # Telemetry, logs and PIDs go under .linger-runtime/ — never secrets.
 
@@ -546,7 +547,7 @@ TEAMHUB_DOCUMENT_RUNTIME_URL="${TEAMHUB_DOCUMENT_RUNTIME_URL:-http://127.0.0.1:4
     node "${TREE_DIR}/web/static-host.mjs" &
 PIDS+=($!)
 
-# The bundled llama.cpp runtime starts only with a resolvable model: the one
+# The OS's llama.cpp runtime starts only with a resolvable model: the one
 # Settings › Models last chose, an explicit LINGER_LLAMA_MODEL path (the user's
 # own .gguf), else the single llm/*.gguf beside this tree. The local-model
 # runtime owns the model file and the launch settings, so the stack at boot and
@@ -717,8 +718,9 @@ stop_stack() {
 
 # llama-server is spawned detached as its own process group and may outlive
 # stack.pids (or never land in it), so stop it by its own pid file and by
-# scanning for this tree's binary. A user's own llama-server on another path
-# is left alone.
+# scanning for the binary it runs (LINGER_LLAMA_BIN, else the tree's bin/,
+# else the OS's on PATH). Running Linger owns llama-server: a second one
+# beside it is out of contract, so no other process is spared.
 stop_llama() {
     local pid_file="${STATE_DIR}/llama-server.pid" pid
     if [ -f "${pid_file}" ]; then
@@ -728,11 +730,20 @@ stop_llama() {
             kill "${pid}" 2>/dev/null || true
         fi
     fi
-    while read -r pid; do
-        [ -n "${pid}" ] || continue
-        log "stopping llama-server (${pid})"
-        kill "${pid}" 2>/dev/null || true
-    done < <(pgrep -f "${TREE_DIR}/bin/llama-server" 2>/dev/null || true)
+    local server="${LINGER_LLAMA_BIN:-}"
+    if [ -z "${server}" ] && [ -x "${TREE_DIR}/bin/llama-server" ]; then
+        server="${TREE_DIR}/bin/llama-server"
+    fi
+    if [ -z "${server}" ]; then
+        server="$(command -v llama-server 2>/dev/null || true)"
+    fi
+    if [ -n "${server}" ]; then
+        while read -r pid; do
+            [ -n "${pid}" ] || continue
+            log "stopping llama-server (${pid})"
+            kill "${pid}" 2>/dev/null || true
+        done < <(pgrep -f "${server}" 2>/dev/null || true)
+    fi
     sleep 1
 }
 
@@ -889,140 +900,6 @@ fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
 NODE
 }
 
-# The managed local-inference runtime — llama-server plus every non-system
-# shared library it resolves — is staged from the neighboring ggml-hexagon
-# x86-64 engine build (its scripts/build-run-ggmlvulkan-x86-linux.sh). The
-# binary must be that $ORIGIN-RPATH build so the bundled libs load from beside
-# it; the old /opt/kan-agent copy bakes an absolute build-tree RPATH and must
-# never be staged. Convention over configuration (the kan-agent line):
-#   KAN_GGMLHEXAGON_PATH  engine checkout (default: ../ggml-hexagon sibling,
-#                         then ./ggml-hexagon inside this tree)
-#   KAN_GGMLHEXAGON_BIN   engine bin dir (default: <checkout>/out/ggmlvulkan-x86-linux/bin)
-#   KAN_VULKAN_LIB        dir with libvulkan.so.1 (default: /opt/vulkan/lib,
-#                         then the engine build's prebuilts/Vulkan_SDK)
-# Only the Vulkan loader is bundled; GPU driver ICDs stay system-provided.
-resolve_llama_runtime() {
-    if [ -n "${KAN_GGMLHEXAGON_PATH:-}" ]; then
-        GGMLHEXAGON_PATH="${KAN_GGMLHEXAGON_PATH}"
-    elif [ -d "${PROJECT_ROOT}/../ggml-hexagon" ]; then
-        GGMLHEXAGON_PATH="${PROJECT_ROOT}/../ggml-hexagon"
-    else
-        GGMLHEXAGON_PATH="${PROJECT_ROOT}/ggml-hexagon"
-    fi
-    GGMLHEXAGON_BIN="${KAN_GGMLHEXAGON_BIN:-${GGMLHEXAGON_PATH}/out/ggmlvulkan-x86-linux/bin}"
-    if [ -n "${KAN_VULKAN_LIB:-}" ]; then
-        VULKAN_SDK_LIB="${KAN_VULKAN_LIB}"
-    elif [ -f /opt/vulkan/lib/libvulkan.so.1 ]; then
-        VULKAN_SDK_LIB=/opt/vulkan/lib
-    else
-        VULKAN_SDK_LIB="$(ls -d "${GGMLHEXAGON_PATH}"/prebuilts/Vulkan_SDK/*/x86_64/lib 2>/dev/null | head -1 || true)"
-    fi
-}
-
-# check_llama_runtime rejects any engine that is not the $ORIGIN-RPATH build:
-# an absolute RPATH makes the staged binary load the build tree's libs instead
-# of the bundled ones (the /opt/kan-agent defect).
-check_llama_runtime() {
-    command -v readelf >/dev/null 2>&1 \
-        || die "missing 'readelf' (binutils) — needed to verify the llama-server runtime"
-    command -v ldd >/dev/null 2>&1 \
-        || die "missing 'ldd' — needed to collect the llama-server runtime libraries"
-    [ -x "${GGMLHEXAGON_BIN}/llama-server" ] \
-        || die "llama-server not found at ${GGMLHEXAGON_BIN}
-Build the ggml-hexagon x86-64 engine first (any of these layouts works):
-  git clone https://github.com/kan-linux/ggml-hexagon ../ggml-hexagon   # next to this repo, or
-  git clone https://github.com/kan-linux/ggml-hexagon ggml-hexagon     # inside this repo's root
-  then: cd <ggml-hexagon> && ./scripts/build-run-ggmlvulkan-x86-linux.sh build
-(or point KAN_GGMLHEXAGON_PATH / KAN_GGMLHEXAGON_BIN at an existing checkout)"
-    [ -n "${VULKAN_SDK_LIB}" ] && [ -f "${VULKAN_SDK_LIB}/libvulkan.so.1" ] \
-        || die "libvulkan.so.1 not found (looked at KAN_VULKAN_LIB, /opt/vulkan/lib, ${GGMLHEXAGON_PATH}/prebuilts/Vulkan_SDK)"
-    local rpath
-    rpath="$(readelf -d "${GGMLHEXAGON_BIN}/llama-server" \
-        | sed -n 's/.*R\(UN\)\{0,1\}PATH[^[]*\[\(.*\)\].*/\2/p')"
-    [ "${rpath}" = '$ORIGIN' ] \
-        || die "llama-server at ${GGMLHEXAGON_BIN} has RPATH '${rpath:-<none>}' instead of a lone \$ORIGIN
-Rebuild it with the \$ORIGIN fix (ggml-hexagon scripts/build-run-ggmlvulkan-x86-linux.sh);
-never stage the old /opt/kan-agent/bin/llama-server (its RPATH is a stale absolute build path)"
-}
-
-# Copy one shared library into the staging dir under the name the loader looks
-# for, then recurse into its own dependencies. System libraries (libc,
-# libstdc++, ...) stay system-provided; everything resolved through the engine
-# and Vulkan trees is bundled beside the binary where $ORIGIN finds it.
-collect_runtime_deps() {
-    local target="$1" dest_dir="$2"
-    local line needed resolved dest lib_path
-
-    lib_path="${dest_dir}:${GGMLHEXAGON_BIN}"
-    [ -n "${VULKAN_SDK_LIB}" ] && lib_path="${lib_path}:${VULKAN_SDK_LIB}"
-    while IFS= read -r line; do
-        case "${line}" in
-            *"not found"*)
-                die "missing shared library dependency of ${target}: ${line}"
-                ;;
-            *"=>"*)
-                ;;
-            *)
-                # interpreter (ld-linux) and linux-vdso lines carry no path
-                continue
-                ;;
-        esac
-        needed="$(printf '%s' "${line%%=>*}" | tr -d ' \t')"
-        resolved="$(printf '%s' "${line#*=>}" | tr -d ' \t' | sed 's/(0x.*$//')"
-        [ -n "${needed}" ] && [ -n "${resolved}" ] || continue
-        case "${resolved}" in
-            /lib/*|/lib64/*|/usr/lib/*|/usr/lib64/*)
-                continue
-                ;;
-        esac
-        dest="${dest_dir}/${needed}"
-        [ -e "${dest}" ] && continue
-        cp -L "${resolved}" "${dest}"
-        log "package: bundled ${needed}"
-        collect_runtime_deps "${dest}" "${dest_dir}"
-    done < <(LD_LIBRARY_PATH="${lib_path}" ldd "${target}")
-}
-
-# stage_llama_runtime stages the bundled llama.cpp tools flat into the release
-# tree's bin/ and proves self-containment: with no library path at all, $ORIGIN
-# must resolve every bundled lib from beside the binaries and each tool must
-# run. llama-server is the managed local-inference runtime; llama-cli,
-# llama-completion, llama-bench, llama-mtmd-cli and llama-gguf-split ship
-# beside it so the OS has llama.cpp built in.
-stage_llama_runtime() {
-    local pkg_tree="$1"
-    local bin_dir="${pkg_tree}/bin"
-    local tools=(llama-server llama-cli llama-completion llama-bench
-        llama-mtmd-cli llama-gguf-split)
-    local tool ver missing vulkan_src
-
-    resolve_llama_runtime
-    check_llama_runtime
-
-    for tool in "${tools[@]}"; do
-        cp -L "${GGMLHEXAGON_BIN}/${tool}" "${bin_dir}/"
-        log "package: collecting ${tool} runtime libraries from ${GGMLHEXAGON_BIN}"
-        collect_runtime_deps "${bin_dir}/${tool}" "${bin_dir}"
-    done
-    [ -e "${bin_dir}/libvulkan.so.1" ] \
-        || die "libvulkan.so.1 was not bundled; the tree would depend on a system Vulkan loader"
-
-    for tool in "${tools[@]}"; do
-        ver="$(env -i "${bin_dir}/${tool}" --version 2>&1 | head -1 || true)"
-        log "package: bundled ${tool} ${ver}"
-        env -i "${bin_dir}/${tool}" --version >/dev/null 2>&1 \
-            || die "${tool} does not run standalone from ${bin_dir}"
-        missing="$(env -i ldd "${bin_dir}/${tool}" | grep -c 'not found' || true)"
-        [ "${missing}" = "0" ] \
-            || die "ldd reports ${missing} unresolved libraries for ${tool}"
-    done
-    vulkan_src="$(env -i ldd "${bin_dir}/llama-server" | awk '$1 == "libvulkan.so.1" {print $3}')"
-    case "${vulkan_src}" in
-        "${bin_dir}/"*) ;;
-        *) die "libvulkan.so.1 resolves to ${vulkan_src:-<nothing>} instead of the bundle" ;;
-    esac
-}
-
 package_release() {
     local pkg_parent="${PACKAGE_TREE%/*}"
     local pkg_name="${PACKAGE_TREE##*/}"
@@ -1051,9 +928,6 @@ package_release() {
     mkdir -p "${pkg_tree}/bin" "${pkg_tree}/web" "${pkg_tree}/config" "${pkg_tree}/llm"
 
     cp -a "${RELEASE_PATH}/bin/." "${pkg_tree}/bin/"
-
-    log "package: managed llama-server runtime (ggml-hexagon x86-64)"
-    stage_llama_runtime "${pkg_tree}"
 
     log "package: Web (static bundle + bundled static host)"
     mkdir -p "${pkg_tree}/web/dist"
@@ -1124,11 +998,9 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
                tree release is upgraded in place from computer-release/
                before it starts, since this tree serves no /install/ route
                for the daemon to self-update from
-  bin/         teamhub, migrate, account (stripped) and the bundled
-               llama.cpp tools — llama-server (managed runtime), llama-cli,
-               llama-completion, llama-bench, llama-mtmd-cli,
-               llama-gguf-split — each with its non-system .so
-               (\$ORIGIN RPATH; run with no library path)
+  bin/         teamhub, migrate, account (stripped); no llama.cpp — the OS
+               ships it (kan-linux /usr/bin/llama-server resolves via
+               LINGER_LLAMA_BIN -> tree bin/ -> PATH)
   llm/         model dir: place exactly one .gguf here to have ./linger run
                it, or point Settings › Models at one anywhere on this machine
                (models are never bundled; too big for the image)
@@ -1146,7 +1018,6 @@ Linger ${VERSION} — release tree (scripts/build.sh package)
                Agent).
   config/      VERSION, this note, optional linger.env
   LICENSE, NOTICE         Linger's license and notices (upstream, verbatim)
-  LICENSE.llama.cpp       the bundled llama.cpp runtime's license (MIT)
   linger.png              the logo (the desktop/dock icon entry points here)
 
 Runtime requirements:
@@ -1171,16 +1042,14 @@ LINGER_LLAMA_MODEL=<path> points at one and overrides both. Models are never
 bundled: too big for the image, and users may bring their own.
 EOF
 
-    # Compliance: the release carries Linger's LICENSE/NOTICE verbatim plus the
-    # llama.cpp runtime's LICENSE (the binaries staged from ggml-hexagon) and
-    # the logo (whose removal the license forbids). Licenses of the two
-    # projects' own dependencies stay with those projects.
+    # Compliance: the release carries Linger's LICENSE/NOTICE verbatim and the
+    # logo (whose removal the license forbids). Licenses of the project's own
+    # dependencies stay with those projects; the OS's llama.cpp ships its own
+    # license with the OS.
     log "package: licenses and logo"
-    resolve_llama_runtime
     cp "${PROJECT_ROOT}/LICENSE" "${pkg_tree}/LICENSE"
     cp "${PROJECT_ROOT}/NOTICE" "${pkg_tree}/NOTICE"
     cp "${PROJECT_ROOT}/assets/linger.png" "${pkg_tree}/linger.png"
-    cp "${GGMLHEXAGON_PATH}/LICENSE" "${pkg_tree}/LICENSE.llama.cpp"
 
     local tarball="${OUT_DIR}/${pkg_name}.tar.gz"
     log "package: tarball ${tarball}"
@@ -1553,17 +1422,14 @@ Release tree (out/package/Linger-<version>-for-kanlinux, built by package):
                   bring the stack up (GUI startup / desktop-dock entry)
   linger-stop.sh  walk away: stop the stack and the local database
   linger-stack.sh the stack itself (system Node, voice-free roles;
-                  starts the bundled llama-server when a model resolves)
+                  starts the OS's llama-server when a model resolves)
   deploy.sh       write config/linger.env and prepare the database
   cleanup.sh
                   remove this machine's \$HOME Linger state (including
                   ~/.local/pgsql) so the next deploy.sh starts clean
-  bin/            stripped teamhub, migrate, account + the bundled llama.cpp
-                  tools (llama-server, llama-cli, llama-completion,
-                  llama-bench, llama-mtmd-cli, llama-gguf-split with their
-                  non-system .so, \$ORIGIN RPATH,
-                  staged from the ggml-hexagon x86-64 build — see
-                  KAN_GGMLHEXAGON_PATH / KAN_GGMLHEXAGON_BIN / KAN_VULKAN_LIB)
+  bin/            stripped teamhub, migrate, account (no llama.cpp: the OS
+                  ships it — kan-linux /usr/bin/llama-server resolves via
+                  LINGER_LLAMA_BIN -> tree bin/ -> PATH)
   llm/            model dir: place exactly one .gguf here to run it, or point
                   Settings › Models at one anywhere on this machine
   services/       Node Services bundles + production externals (no voice)
@@ -1571,9 +1437,8 @@ Release tree (out/package/Linger-<version>-for-kanlinux, built by package):
   computer-release/   this machine's Local Computer install payload
                   (connect-local-computer.mjs only; never served over HTTP)
   config/         VERSION, notes, optional linger.env
-  LICENSE, NOTICE, LICENSE.llama.cpp, linger.png
-                  Linger's license/notices, the llama.cpp runtime's license,
-                  and the logo
+  LICENSE, NOTICE, linger.png
+                  Linger's license/notices, and the logo
 
 Examples:
   ./scripts/build.sh preflight
