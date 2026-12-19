@@ -312,7 +312,6 @@ describe("Local Computer gate", () => {
         "npm install -g @earendil-works/pi-coding-agent",
       ),
     ).not.toBeInTheDocument();
-    expect(within(gate).queryByText("Needs Node.js.")).not.toBeInTheDocument();
   });
 });
 

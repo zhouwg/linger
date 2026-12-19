@@ -256,7 +256,6 @@
     "updateRuntime": "请以运行 Local Computer 的系统用户身份，在 {computer} 上更新 Runtime。更新后一分钟内会显示在这里。",
     "updateRuntimePowerShell": "请以运行 Local Computer 的系统用户身份，在 {computer} 上用 PowerShell 更新 Runtime。更新后一分钟内会显示在这里。",
     "runtimeCommand": "{app}：<code>{command}</code>",
-    "npmNeedsNode": "需要 Node.js。",
     "updateRequiredTitle": "需要更新 {app}",
     "updateRunInTerminal": "在 {computer} 的终端中运行：",
     "updateRunInPowerShell": "在 {computer} 的 PowerShell 中运行：",

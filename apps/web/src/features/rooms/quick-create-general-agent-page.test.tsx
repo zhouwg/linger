@@ -1472,7 +1472,6 @@ describe("quick Local Agent creation", () => {
     expect(
       screen.queryByText("npm install -g @earendil-works/pi-coding-agent"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Needs Node.js.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
   });
 

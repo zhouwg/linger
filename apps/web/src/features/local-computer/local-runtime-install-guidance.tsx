@@ -51,10 +51,6 @@ export function LocalRuntimeInstallGuidance({
           </li>
         ))}
       </ul>
-      {action === "install" &&
-      runtimeTypes.some((runtimeType) => runtimeType === "codex") ? (
-        <p className="mt-2">{t(computerSetupMessages.npmNeedsNode)}</p>
-      ) : null}
     </div>
   );
 }

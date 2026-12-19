@@ -50,7 +50,6 @@ export const computerSetupMessages = defineMessages("computerSetup", {
   updateRuntimePowerShell:
     "Update a Runtime on {computer} as the OS user that runs Local Computer, in PowerShell. It appears here within a minute.",
   runtimeCommand: "{app}: <code>{command}</code>",
-  npmNeedsNode: "Needs Node.js.",
   updateRequiredTitle: "{app} update required",
   updateRunInTerminal: "Run in Terminal on {computer}:",
   updateRunInPowerShell: "Run in PowerShell on {computer}:",

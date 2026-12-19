@@ -52,7 +52,6 @@ export function LocalRuntimeUpdateGuidance({
   const showMacAlternative =
     platform === "darwin" &&
     (runtimeType === "codex" || runtimeType === "claude");
-  const usesNpm = runtimeType === "codex";
 
   return (
     <div
@@ -79,11 +78,6 @@ export function LocalRuntimeUpdateGuidance({
       {showMacAlternative ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {t(m.updateAlternativeMac, { app })}
-        </p>
-      ) : null}
-      {usesNpm ? (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t(m.npmNeedsNode)}
         </p>
       ) : null}
     </div>
