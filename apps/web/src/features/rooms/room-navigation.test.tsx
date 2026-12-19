@@ -129,6 +129,23 @@ describe("Room navigation", () => {
     );
   });
 
+  it("shows the About dialog with the shipped OS and kernel versions", async () => {
+    const fixture = await navigationFixture();
+    renderNavigation(fixture, new QueryClient());
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "Primary navigation" }),
+      ).getByRole("button", { name: "About" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Linger for Kan-Linux",
+    });
+    expect(within(dialog).getByText("OS version")).toBeVisible();
+    expect(within(dialog).getByText("Kan-Linux v0.8.8")).toBeVisible();
+    expect(within(dialog).getByText("Kernel version")).toBeVisible();
+    expect(within(dialog).getByText("7.4")).toBeVisible();
+  });
+
   it("opens global search above Another Me and gives its old rail position to Wiki", async () => {
     const fixture = await navigationFixture();
     const onOpenSearch = vi.fn();

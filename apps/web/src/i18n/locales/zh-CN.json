@@ -89,7 +89,10 @@
     "resizeChatList": "调整对话列表宽度",
     "loadingRooms": "正在加载 Room…",
     "roomsUnavailable": "Room 列表加载失败。",
-    "retryRooms": "重新加载"
+    "retryRooms": "重新加载",
+    "about": "关于",
+    "aboutOsVersion": "操作系统版本",
+    "aboutKernelVersion": "内核版本"
   },
   "roomList": {
     "navigation": "Room 导航",
