@@ -2,7 +2,8 @@ import { defineMessages } from "@/i18n/messages";
 
 export const authMessages = defineMessages("auth", {
   loginTitle: "Log in",
-  loginSubtitle: "Welcome back to Linger.",
+  loginSubtitle:
+    "Welcome back to Linger. (Email and password are saved in ~/.local/state/linger/local-owner.json.)",
   sessionExpired: "Your session has expired. Sign in again to continue.",
   email: "Email",
   password: "Password",

@@ -2892,7 +2892,7 @@
   },
   "auth": {
     "loginTitle": "登录",
-    "loginSubtitle": "欢迎回到 Linger。",
+    "loginSubtitle": "欢迎回到 Linger。(邮箱与密码保存在 ~/.local/state/linger/local-owner.json 中。)",
     "sessionExpired": "登录已过期，请重新登录后继续。",
     "email": "邮箱",
     "password": "密码",
