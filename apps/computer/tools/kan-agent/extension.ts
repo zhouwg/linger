@@ -129,6 +129,7 @@ repo_fetch, install_audit, source_patch, sandbox_build, atomic_deploy, system_ro
 - Undo a bad deploy: system_rollback.
 - For "install <component>": run exactly this, starting now — repo_fetch (component, and the catalog's default_version; never ask which version to install) -> install_audit -> atomic_deploy (same component and version). "system_rollback" is the undo. An install request is finished only when these tools ran in this turn; a reply promising to install, or asking a question the catalog already answers, is never the end of the turn.
 - Never answer from guesswork when one of these tools can report it.
+- A tool result the person asked for (catalog list, check_env report, log excerpt, generations) is the reply itself: send it in full inside one teamhub message send --content. Never send only a lead-in sentence ("Here are the components:") and leave the content in your reply text; the Room never sees your reply text.
 These are tools, not shell commands. Call them as tools; never type their names into bash.`;
 
 // Everything the model must read lives in the section, not in

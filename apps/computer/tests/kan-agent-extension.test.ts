@@ -11,6 +11,7 @@ import {
   findDestructiveIntent,
   registerPermissionGate,
 } from "../tools/kan-agent/permission.ts";
+import { createKanAgentTools } from "../tools/kan-agent/tools.ts";
 
 type Handler = (event: never) => unknown;
 
@@ -241,7 +242,33 @@ describe("kan-agent tool usage prompt", () => {
     expect(section).toContain(
       "finished only when these tools ran in this turn",
     );
+    expect(section).toContain(
+      "send it in full inside one teamhub message send",
+    );
+    expect(section).toContain("the Room never sees your reply text");
     expect(systemPromptOptions.promptGuidelines).toEqual(["existing"]);
+  });
+
+  it("sends the whole catalog listing with the result, not a lead-in", async () => {
+    // The Room only sees teamhub message sends: a result that merely announces
+    // the answer leaves the listing invisible in the model's reply text.
+    const sysInspect = createKanAgentTools().find(
+      (tool) => tool.name === "sys_inspect",
+    )!;
+    const result = await sysInspect.execute(
+      "call-1",
+      { action: "list_catalog" },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    const text = result.content
+      .map((block) => (block.type === "text" ? block.text : ""))
+      .join("\n");
+    expect(text).toContain("STATUS: OK");
+    expect(text).toContain("- go [source_type=binary]");
+    expect(text).toContain("send it in full inside one teamhub message send");
+    expect(text).toContain("the Room never sees your reply text");
   });
 });
 

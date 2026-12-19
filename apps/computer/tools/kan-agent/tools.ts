@@ -365,6 +365,7 @@ export function createKanAgentTools(): ToolDefinition[] {
                   "step: sys_inspect",
                   "action: list_catalog",
                   catalog.describe(),
+                  "The listing above IS the answer the person asked for: send it in full inside one teamhub message send --content. Never send only a lead-in sentence and leave the list in your reply text; the Room never sees your reply text.",
                 ].join("\n"),
               },
             ],
