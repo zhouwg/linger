@@ -1040,6 +1040,11 @@ or point Settings › Models at a .gguf anywhere on this machine — that is the
 usual way in. No model = no llama-server (the stack still runs);
 LINGER_LLAMA_MODEL=<path> points at one and overrides both. Models are never
 bundled: too big for the image, and users may bring their own.
+
+Recommended model: gemma-4-E4B
+  https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/tree/main
+  Download one .gguf from that page into this llm/ directory (or anywhere),
+  then point Settings › Models at it.
 EOF
 
     # Compliance: the release carries Linger's LICENSE/NOTICE verbatim and the

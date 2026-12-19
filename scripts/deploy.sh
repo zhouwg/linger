@@ -3,7 +3,7 @@
 # for a tree copied in by hand: write the deployment config the launcher
 # reads, stand up the PostgreSQL it names when that machine has none, and put
 # the desktop icon and the linger command in place. Afterwards the desktop
-# icon, or ./linger-browser-launcher.sh from a shell, starts the stack.
+# icon, or ./linger from a shell, starts the stack.
 #   ./deploy.sh --database-url postgres://simplexai:simplexai@localhost:5432/simplexai_dev?sslmode=disable
 set -euo pipefail
 
@@ -146,7 +146,7 @@ cat > "${applications}/linger.desktop" <<EOF
 Type=Application
 Name=Linger
 Comment=Linger for Kan-Linux
-Exec=${TREE_DIR}/linger-browser-launcher.sh
+Exec=${TREE_DIR}/linger
 Icon=${TREE_DIR}/linger.png
 Terminal=false
 Categories=Office;Network;
@@ -223,4 +223,4 @@ if [ -n "${stack_pid}" ]; then
 fi
 log "this computer is connected"
 
-log "ready — start the stack from the desktop icon, or ./linger-browser-launcher.sh"
+log "ready — start the stack from the desktop icon, or ./linger"
