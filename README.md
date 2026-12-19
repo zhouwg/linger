@@ -37,7 +37,7 @@ No conventional package manager required. Local inference, reproducible builds, 
 | LINGER_INTEGRATION_0.3.5 (Chinese)    | [LINGER_INTEGRATION_0.3.5.zh-CN.md](docs/LINGER_INTEGRATION_0.3.5.zh-CN.md)                                                           |
 | LINGER_INTEGRATION_0.3.5 (English)    | [LINGER_INTEGRATION_0.3.5.md](docs/LINGER_INTEGRATION_0.3.5.md)                                                                       |
 
-#### Build from source
+## Build from source
 
 从Kan-Linux v0.3.6发布后, 团队成员可以下载Kan-Agent代码, 在kan-linux v0.3.6中本地编译,运行,测试,改进Kan-Agent.
 
@@ -114,7 +114,7 @@ cd out/package/Linger-<version>-for-kanlinux
 | `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `main` 同步完成后 `git push linger main`  |
 | `kan-agent` | Kan-Linux私有仓库      | kan-linux      | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库 |
 
-###### 核心原则
+#### 核心原则
 
 1. `main` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 `linger`仓库；不存放私有定制补丁、私有功能。
 2. `kan-agent`等内部分支：基线可以基于 `main`，所有私有改动放这里，只和 `kan-agent`仓库交互。
@@ -122,7 +122,7 @@ cd out/package/Linger-<version>-for-kanlinux
    `upstream` → 本地 `main` → `kan-agent`
    尽量避免反过来把内部分支合并回 `main`，杜绝私有代码流入公开仓库。
 
-###### 几条配套的习惯
+#### 几条配套的习惯
 
 - 每次操作分支尤其git push前，先快速确认：`git branch -v` + `git remote -v`；
 - 新增 kan-agent 上的远程分支：`git fetch kan-agent` 先拉远程索引，再 checkout；
@@ -130,7 +130,7 @@ cd out/package/Linger-<version>-for-kanlinux
 
 单本地仓库多 remote 的好处: 一套本地仓库/工作区统一承接上游同步、公开镜像、内部定制三条线，不用来回切多个本地目录/本地仓库。这个架构虽然 remote 多，但是只要角色固定、数据流方向守住，长期维护是稳定可控的。
 
-###### 操作参考
+#### 操作参考
 
 1. 本地仓库配置 (团队成员都需要做)
 
@@ -235,11 +235,11 @@ To github.com:kan-linux/kan-agent.git
 
 ```
 
-#### Acknowledgements
+## Acknowledgements
 - Thanks to [llama.cpp](https://github.com/ggml-org/llama.cpp)
 - Thanks to [linger](https://github.com/simplexai-labs/linger)
 - Thanks to the entire local AI community
 
-#### Trademarks
+## Trademarks
 
 This project may include trademarks or logos belonging to third parties. Use of any third-party trademarks is governed by their respective policies.
