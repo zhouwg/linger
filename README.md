@@ -39,14 +39,12 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 #### Build from source
 
-@kantv-linux/kan-agent, 在v0.3.6发布后, 团队成员可以下载Kan-Agent代码, 在kan-linux v0.3.6中本地编译,运行,测试,改进Kan-Agent.
+从Kan-Linux v0.3.6发布后, 团队成员可以下载Kan-Agent代码, 在kan-linux v0.3.6中本地编译,运行,测试,改进Kan-Agent.
 
-基于Linger定制开发的Kan-Agent是Kan-Linux最核心的功能,区别于市面上所有的Linux发行版.
-
-我们已经得到上游许可,可以随意裁减,定制,并可以独立创建自己的分支进行定制开发, 只需要在镜像中保持上游品牌与logo.
+基于Linger定制开发的Kan-Agent是Kan-Linux最核心的功能之一, 区别于市面上所有的Linux发行版. 我们已经得到上游许可, 可以随意裁减&定制, 并可以独立创建自己的分支进行定制开发, 在没有购买商业license之前, 只需要在镜像中保持上游品牌与logo.
 
 
-从Kan-Linux v0.8.8开始, OS内置了llama.cpp, 所以不再需要像以前那样先单独构建llama.cpp,直接在Kan-Linux v0.8.8以及未来版本中直接参考如下流程在本地从源代码构建&测试&改进Kan-Agent即可.
+从Kan-Linux v0.8.8发布后, OS内置了llama.cpp, 不再需要像以前那样先单独构建llama.cpp, 直接参考如下流程在本地编译,运行,测试,改进Kan-Agent.
 
 Kan-Agent 构建分两层: 
 - `build` 产出开发树 `out/linger/` 与 Computer release,
@@ -65,7 +63,7 @@ cd kan-agent
 ./scripts/build.sh package      (生成发布包 out/package/Linger-<version>-for-kanlinux 及其 tarball)
 ```
 
-然后进发布包跑起来(这里的路径名是为了在发布包中保持上游品牌与logo):
+然后进发布包测试新的Kan-Agent(这里的路径名以及二进制名依然是linger, 是为了遵照与上游的约定, 在发布包中保持上游品牌与logo):
 
 ```
 cd out/package/Linger-<version>-for-kanlinux
@@ -79,7 +77,7 @@ cd out/package/Linger-<version>-for-kanlinux
 
 `./cleanup.sh` 清掉本机 `$HOME` 下的 Linger 状态(含 `~/.local/pgsql`),让接下来的`deploy.sh` 从一台干净系统该有的状态开始。
 
-`deploy.sh` 写 `config/linger.env` 并准备好它指向的 PostgreSQL;文件已存在则保留,删掉才会重写。linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,所以`deploy.sh` 要先跑一次。
+`./deploy.sh` 写 `config/linger.env` 并准备好它指向的 PostgreSQL;文件已存在则保留,删掉才会重写。linger-stack.sh` 只认 `config/linger.env` 里的 `TEAMHUB_DATABASE_URL`,所以`deploy.sh` 要先跑一次。
 
 `./linger` 拉起`linger-launcher.sh` 与桌面 GUI,关掉 GUI 即收工(内部跑 `linger-stop.sh`)。
 
