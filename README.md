@@ -52,7 +52,7 @@ Kan-Agent 构建分两层:
 Kan-Agent 的工具在 `apps/computer/tools/kan-agent/`,经 Computer release 进入运行时,所以每次改完代码要重新 `build` + `package`,再启动发行树才看得到效果。
 
 ```
-git clone -b kan-agent git@github.com:kan-linux/kan-agent
+git clone git@github.com:kan-linux/kan-agent
 
 cd kan-agent
 
@@ -82,7 +82,9 @@ cd out/package/Linger-<version>-for-kanlinux
 `./linger` 拉起`linger-launcher.sh` 与桌面 GUI,关掉 GUI 即收工(内部跑 `linger-stop.sh`)。
 
 
-#### Branches
+## How to carefully manage branches manually: One Local Repo with Multiple Remote GitHub Repositories
+
+#### 分支
 
 - linger-for-kanlinux
   https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux, browser path, deprecated
@@ -98,29 +100,30 @@ cd out/package/Linger-<version>-for-kanlinux
 
   https://github.com/kan-linux/kan-agent/tree/kan-agent-v2, kan-agent-v2(based on [linger](https://github.com/simplexai-labs/linger) + llama.cpp), integrate kan-agent to linger, browser path, deprecated
 
-- main
+- upstream
 
-  https://github.com/kan-linux/kan-agent/tree/main, track the `main` branch of [upstream linger](https://github.com/simplexai-labs/linger), track upstream
+  https://github.com/kan-linux/kan-agent/tree/upstream, track the `main` branch of [upstream linger](https://github.com/simplexai-labs/linger), track upstream
 
-- kan-agent
+- master
 
-  https://github.com/kan-linux/kan-agent/tree/kan-agent, the default branch, GUI path
+  https://github.com/kan-linux/kan-agent/tree/master, the default branch, GUI path
 
-#### How to carefully manage branches manually: One Local Repo with Two Remote GitHub Repositories
+#### 仓库
 
 | remote 名字 | 目标仓库               | 归属           | 定位                                 | 常规交互                                       |
 | ----------- | ---------------------- | -------------- | ------------------------------------ | ---------------------------------------------- |
-| `upstream`  | simplexai-labs公开仓库 | simplexai-lab  | 原始上游，唯一的源码源头             | 只 `fetch` / 偶尔 `pull`，**不 push**          |
-| `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `main` 同步完成后 `git push linger main`  |
+| `upstream`  | simplexai-labs公开仓库 | simplexai-lab  | 原始上游，唯一的源码源头             | 只 `fetch` / 偶尔 `pull`，**绝不 push**          |
+| `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `upstream` 同步完成后 `git push linger upstream`  |
 | `kan-agent` | Kan-Linux私有仓库      | kan-linux      | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库 |
+
 
 #### 核心原则
 
-1. `main` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 `linger`仓库；不存放私有定制补丁、私有功能。
-2. `kan-agent`等内部分支：基线可以基于 `main`，所有私有改动放这里，只和 `kan-agent`仓库交互。
+1. `upstream` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 个人用于提交上游PR的`linger`仓库；不存放私有定制补丁、私有功能。
+2. `master`等内部分支：基线可以基于 `upstream`，所有定制改动放这里，只和 `kan-agent`仓库交互。
 3. 数据流单向优先：
-   `upstream` → 本地 `main` → `kan-agent`
-   尽量避免反过来把内部分支合并回 `main`，杜绝私有代码流入公开仓库。
+   上游`upstream` --->  `upstream`分支 ---> ` 我们的开发分支` ---> `我们的master分支`
+   尽量避免反过来把内部开发分支合并回 `upstream`或`linger`，杜绝kan-agent私有代码流入公开仓库。
 
 #### 几条配套的习惯
 
@@ -136,7 +139,7 @@ cd out/package/Linger-<version>-for-kanlinux
 
 ```
  git remote add kan-agent git@github.com:kan-linux/kan-agent.git
-
+ git remote add origin    git@github.com:kan-linux/kan-agent.git
  git remote add upstream  git@github.com:simplexai-labs/linger
 
  (这里是我自己个人github账号下的linger fork,便于我向上游提交PR, 如果团队成员没有向上游提交PR的计划,这一步不用做)
@@ -144,24 +147,33 @@ cd out/package/Linger-<version>-for-kanlinux
 
 ```
 
-2. 从本地仓库/工作区初始化本私有仓库(只需要做一次,已经完成)
+2. 从本地仓库/工作区初始化本私有仓库(只需要做一次建立本私有仓库,已经完成)
 
 ```
  git branch -v
  git remote -v
- git push kan-agent kan-agent
+ git push kan-agent master
 ```
 
 3. 同步kan-linux私有仓库kan-agent的默认分支与本地仓库/工作区的默认分支
 
 ```
- git pull kan-agent kan-agent
+ git checkout master
+ git pull kan-agent master
+```
+
+或
+
+```
+git checkout master
+git pull origin master
+
 ```
 
 4. 从本地仓库/工作区 同步 simplexai-labs公开仓库linger的默认分支
 
 ```
-git checkout main
+git checkout upstream
 
 git branch -v
 
@@ -171,16 +183,12 @@ git config remote.upstream.fetch "+refs/heads/main:refs/remotes/upstream/main"
 
 git fetch upstream main
 
-git fetch upstream
-
 git merge upstream/main
 
 # for linear history, use
 # git rebase upstream/main
 
-git push kan-agent main (推送到kan-linux私有仓库kan-agent的main分支)
-
-git push linger main (推送我打算向上游提交PR的个人github账号下的linger 仓库 main分支)
+git push kan-agent upstream (推送到kan-linux私有仓库kan-agent的upstream分支)
 
 ```
 
@@ -188,21 +196,6 @@ git push linger main (推送我打算向上游提交PR的个人github账号下�
 
 ```
 [zhouwg@kan-linux kan-agent]$ git fetch kan-agent
-remote: Enumerating objects: 113483, done.
-remote: Counting objects: 100% (48/48), done.
-remote: Compressing objects: 100% (39/39), done.
-remote: Total 113483 (delta 24), reused 11 (delta 8), pack-reused 113435 (from 4)
-Receiving objects: 100% (113483/113483), 111.64 MiB | 46.00 KiB/s, done.
-Resolving deltas: 100% (80281/80281), done.
-From github.com:kan-linux/kan-agent
- * [new branch]          contributors -> kan-agent/contributors
- * [new branch]          initial      -> kan-agent/initial
- * [new branch]          kan-agent    -> kan-agent/kan-agent
- * [new tag]             v0.0.4       -> v0.0.4
- * [new tag]             v0.0.5       -> v0.0.5
-[zhouwg@kan-linux kan-agent]$ git checkout -b kan-agent kan-agent/kan-agent
-branch 'kan-agent' set up to track 'kan-agent/kan-agent'.
-Switched to a new branch 'kan-agent'
 [zhouwg@kan-linux kan-agent]$ git checkout -b initial kan-agent/initial
 branch 'initial' set up to track 'kan-agent/initial'.
 Switched to a new branch 'initial'
@@ -231,9 +224,17 @@ remote:      https://github.com/kan-linux/kan-agent/pull/new/linger-customize
 remote:
 To github.com:kan-linux/kan-agent.git
  * [new branch]          linger-customize -> linger-customize
-[zhouwg@kan-linux kan-agent]$
 
 ```
+
+7. 推送本地仓库/工作区的开发分支到个人github账号下用于给上游提交PR的linger仓库
+
+```
+git checkout -b pr_to_upstream_1
+
+git push linger pr_to_upstream_1
+```
+
 
 ## Acknowledgements
 - Thanks to [llama.cpp](https://github.com/ggml-org/llama.cpp)
