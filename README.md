@@ -48,7 +48,7 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 Kan-Agent 构建分两层: 
 - `build` 产出开发树 `out/linger/` 与 Computer release,
-- `package`再把它们组装成可搬运的发行树 `out/package/Linger-<version>-for-kanlinux/`。
+- `package`再把它们组装成可搬运的发行树 `out/package/Linger-<version>-for-kanlinux/`。这一步生成的稳定发布包最终会直接用于OS镜像生成。
 Kan-Agent 的工具在 `apps/computer/tools/kan-agent/`,经 Computer release 进入运行时,所以每次改完代码要重新 `build` + `package`,再启动发行树才看得到效果。
 
 ```
