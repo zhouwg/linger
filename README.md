@@ -39,10 +39,9 @@ No conventional package manager required. Local inference, reproducible builds, 
 
 ## Build from source
 
+基于 linger + llama.cpp 定制开发的Kan-Agent是Kan-Linux最核心的功能之一, 区别于市面上所有的Linux发行版. 我们已经得到上游许可, 可以随意裁减&定制linger, 并可以独立创建自己的仓库进行定制开发, 在没有购买商业license之前, 只需要在镜像中保持上游品牌与logo.
+
 从Kan-Linux v0.3.6发布后, 团队成员可以下载Kan-Agent代码, 在kan-linux v0.3.6中本地编译,运行,测试,改进Kan-Agent.
-
-基于Linger定制开发的Kan-Agent是Kan-Linux最核心的功能之一, 区别于市面上所有的Linux发行版. 我们已经得到上游许可, 可以随意裁减&定制, 并可以独立创建自己的分支进行定制开发, 在没有购买商业license之前, 只需要在镜像中保持上游品牌与logo.
-
 
 从Kan-Linux v0.8.8发布后, OS内置了llama.cpp, 不再需要像以前那样先单独构建llama.cpp, 直接参考如下流程在本地编译,运行,测试,改进Kan-Agent.
 
