@@ -112,7 +112,7 @@ cd out/package/Linger-<version>-for-kanlinux
 | remote 名字 | 目标仓库               | 归属           | 定位                                 | 常规交互                                       |
 | ----------- | ---------------------- | -------------- | ------------------------------------ | ---------------------------------------------- |
 | `upstream`  | simplexai-labs公开仓库 | simplexai-lab  | 原始上游，唯一的源码源头             | 只 `fetch` / 偶尔 `pull`，**绝不 push**          |
-| `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `upstream` 同步完成后 `git push linger upstream`  |
+| `linger`    | 个人公开仓库           | 个人github账号 | 用于个人向上游提交PR                 | 本地 `upstream`分支与上游同步完成后, `git push linger pr_to_upstream_xxx`  |
 | `kan-agent` | Kan-Linux私有仓库      | kan-linux      | 内部开发仓：`kan-agent` 私有定制分支 | 内部分支的 `push`、`pull` 都走 `kan-agent`仓库 |
 
 
@@ -121,7 +121,7 @@ cd out/package/Linger-<version>-for-kanlinux
 1. `upstream` 分支 = 干净上游基线。只跟着 `upstream` 更新，只推 个人用于提交上游PR的`linger`仓库；不存放私有定制补丁、私有功能。
 2. `master`等内部分支：基线可以基于 `upstream`，所有定制改动放这里，只和 `kan-agent`仓库交互。
 3. 数据流单向优先：
-   上游`upstream` --->  `upstream`分支 ---> ` 我们的开发分支` ---> `我们的master分支`
+   上游`main` --->  本地`upstream`分支 ---> ` 我们的开发分支` ---> 提交PR ---> `我们的master分支`
    尽量避免反过来把内部开发分支合并回 `upstream`或`linger`，杜绝kan-agent私有代码流入公开仓库。
 
 #### 几条配套的习惯
@@ -183,11 +183,10 @@ git config remote.upstream.fetch "+refs/heads/main:refs/remotes/upstream/main"
 git fetch upstream main
 
 git merge upstream/main
-
 # for linear history, use
 # git rebase upstream/main
 
-git push kan-agent upstream (推送到kan-linux私有仓库kan-agent的upstream分支)
+git push kan-agent upstream (推送到kan-linux私有仓库kan-agent的upstream分支, 也就是手工将私有仓库kan-agent中的upstream分支与上游的main分支做了同步)
 
 ```
 
@@ -204,9 +203,6 @@ Switched to a new branch 'initial'
 6. 推送本地仓库/工作区的开发分支到kan-linux私有仓库kan-agent
 
 ```
-[zhouwg@kan-linux kan-agent]$ git checkout linger-for-kanlinux
-Switched to branch 'linger-for-kanlinux'
-Your branch is up to date with 'kan-agent/linger-for-kanlinux'.
 [zhouwg@kan-linux kan-agent]$ git checkout -b linger-customize
 Switched to a new branch 'linger-customize'
 [zhouwg@kan-linux kan-agent]$ git push kan-agent linger-customize
