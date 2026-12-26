@@ -26,6 +26,9 @@ export const NODE_SERVICES_EXTERNALS = [
   "@livekit/local-inference-*",
   "@napi-rs/canvas",
   "@napi-rs/canvas-*",
+  // jsdom probes this optional native in a try/catch. Leaving it external keeps
+  // a stray local install from pulling an unbuilt .node binding into the bundle.
+  "canvas",
   "better-sqlite3",
   "sharp",
   "@img/*",
