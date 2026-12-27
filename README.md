@@ -1,5 +1,4 @@
 ## Overview
-## Overview
 [Linger](https://github.com/simplexai-labs/linger) is An Open-Source Personal Agent That Runs Fully on Your PC, official website: https://heylinger.com/
 
 Linger-for-KanLinux is customized Linger for Kan-Linux OS. **The fully source code of Linger-for-KanLinux can be found at this branch**:
@@ -15,7 +14,7 @@ Below are **the steps to build and deploy and use Linger-for-KanLinux in Kan-Lin
 ```
 git clone git@github.com:zhouwg/linger
 
-cd kan-agent
+cd linger
 
 ./scripts/build.sh preflight    (检查宿主依赖: Node, pnpm, Go, PostgreSQL 17+pgvector)
 
