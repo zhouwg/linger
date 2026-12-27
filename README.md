@@ -42,6 +42,7 @@ cd out/package/Linger-<version>-for-kanlinux
 `./linger` 拉起`linger-launcher.sh` 与桌面 GUI,关掉 GUI 即收工(内部跑 `linger-stop.sh`)。
 
 
+## Acknowledgements
 
 - Thanks to [llama.cpp](https://github.com/ggml-org/llama.cpp)
 - Thanks to [linger](https://github.com/simplexai-labs/linger)
