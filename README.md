@@ -10,21 +10,6 @@ A core feature of **Kan-Linux is the absence of traditional package managers (ap
 No conventional package manager required. Local inference, reproducible builds, fine-grained permission control, safe rollback.
 
 
-## Description
-
-#### Introducing Kan-Agent 1.0
-
-[Kan-Agent](https://github.com/kan-linux/kan-agent/tree/kan-agent-v1) 1.0 is our **self-made**(based on [Pi](https://github.com/earendil-works/pi) + [llama.cpp](https://github.com/ggml-org/llama.cpp)), **fully local AI** and native agent subsystem of Kan-Linux. 这是我们自己开发的,与linger没有任何关系,当前只有命令行,没有GUI,最大的优点是发布包可以做的很小.
-
-#### Introducing Kan-Agent 2.0
-
-[Kan-Agent](https://github.com/kan-linux/kan-agent/tree/kan-agent-v2) 2.0 (based on [linger](https://github.com/simplexai-labs/linger) + [llama.cpp](https://github.com/ggml-org/llama.cpp))) is **local-first** AI and native agent subsystem for Kan-Linux, **built on top of [linger](https://heylinger.com/) with [extensive customizations](https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux)**. **The binary built from [this branch](https://github.com/kan-linux/kan-agent/tree/linger-for-kanlinux) is distributed within the Kan-Linux OS**(Please refer to the copyright notices included in the image). 这是基于linger做的,为了减小发布包大小,没有使用上游的CEF GUI方案,用的浏览器方案. Linger-for-KanLinux 1.0 was released on Dec 12, 2026, alongside Kan-Linux v0.3.6.
-
-#### Introducing Kan-Agent 3.0
-
-[Kan-Agent](https://github.com/kan-linux/kan-agent) 3.0(based on [linger](https://github.com/simplexai-labs/linger) + [llama.cpp](https://github.com/ggml-org/llama.cpp)) is **local-first** AI and native agent subsystem of Kan-Linux, we will deeply integrate linger-for-kanlinux with OS kernel and internal components,  **The binary is exclusively distributed within the Kan-Linux OS**, Kan-Agent 3.0 will be released on Dec 12, 2026,  alongside Kan-Linux v0.8.8. 这是基于linger做的,因为Kan-Agent 2.0无法解决启动/退出语义问题,使用了上游CEF GUI方案,最大的问题是发布包太大,近600MiB.
-
-
 #### Docs
 
 | Document                              | Link                                                                                                                                  |
