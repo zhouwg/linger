@@ -1,8 +1,14 @@
 ## Overview
+## Overview
+[Linger](https://github.com/simplexai-labs/linger) is An Open-Source Personal Agent That Runs Fully on Your PC, official website: https://heylinger.com/
 
-Kan-Agent: The native agent subsystem of Kan-Linux, powered by local AI community.
+Linger-for-KanLinux is customized Linger for Kan-Linux OS. **The fully source code of Linger-for-KanLinux can be found at this branch**:
 
-It autonomously builds, deploys, audits, rolls back and troubleshooting system components, replacing traditional package managers and app stores in traditional Linux distributions.
+
+
+Below are **the steps to build and deploy and use Linger-for-KanLinux in Kan-Linux** (**since Kan-Linux v0.3.6**, which was released on Dec 12, 2026) and **tested&verified in Kan-Linux v0.8.9**(which was released on Dec 26, 2026).
+
+
 ## Build from source
 
 
